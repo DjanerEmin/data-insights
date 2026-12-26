@@ -3,7 +3,7 @@ project:
 
 website:
   title: "Data Insights"
-  description: "R tutorials on data wrangling and statistics."
+  description: "Topics and use cases from my work and studies in data analysis and remote sensing."
   navbar:
     right:
       - about.qmd
