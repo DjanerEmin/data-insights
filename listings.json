@@ -3,6 +3,10 @@
     "listing": "/index.html",
     "items": [
       "/posts/sentinel-2-tiles/index.html",
+      "/posts/read-grib/index.html",
+      "/posts/outlier-detection/index.html",
+      "/posts/burn-detection/index.html",
+      "/posts/population-disaggregation/index.html",
       "/posts/effect/index.html",
       "/posts/t-test/index.html",
       "/posts/kaffee/index.html",
