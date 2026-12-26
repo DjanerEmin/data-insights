@@ -1,0 +1,247 @@
+---
+title: "How to Read GRIB Files"
+author: "djani"
+date: "2026-10-26"
+description: "Opening weather data in R with terra: metadata, time stamps and layers, using the rain forecast for Storm Boris in September 2024."
+categories: [spatial data, terra, weather]
+---
+
+```{r}
+#| include: false
+knitr::opts_chunk$set(
+  fig.retina = 2,
+  fig.width = 7,
+  fig.asp = 0.65,
+  fig.align = "center"
+)
+```
+
+If you work with weather data, sooner or later somebody hands you a file ending in `.grib`, `.grb` or `.grib2`. **GRIB** stands for *GRIdded Binary*. It is the format in which weather services store and exchange their data, and it is standardised by the World Meteorological Organization.
+
+You can think of a GRIB file as a **stack of letters**. Each letter (officially a *message*) contains one map, for example the rain between 6 and 12 o'clock. On the envelope it says what is inside: which variable, which unit, which time. To use the file we have to do two things: read the envelopes, and take out the maps.
+
+```{r}
+library(tidyverse)
+library(terra)
+
+# one look for all figures
+ink    <- "#191919"
+blue   <- "#257de0"
+orange <- "#c9540a"
+blues  <- colorRampPalette(c("#ffffff", "#cce3fd", "#84b9f3", "#257de0", "#0e3d7e"))(100)
+```
+
+## Step 1: Get a GRIB file
+
+In September 2024, Storm Boris brought extreme rain and floods to Central Europe. We will look at what the American weather model **GFS** predicted on 12 September, before most of the rain had fallen. The old forecasts are [freely available](https://registry.opendata.aws/noaa-gfs-bdp-pds/).
+
+A complete GFS file is around 500 MB per time step, and we only want the rain. Luckily, there is a small index file next to each one, which says at which byte each message starts. So we can ask the server for just the one message we need, and put the messages one after another into our own file. That is allowed: a GRIB file really is just a stack.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show the download code"
+grib_file <- "data/boris_rain.grib2"
+
+if (!file.exists(grib_file)) {
+  dir.create("data", showWarnings = FALSE)
+  url <- "https://noaa-gfs-bdp-pds.s3.amazonaws.com/gfs.20240912/00/atmos/gfs.t00z.pgrb2.0p25.f%03d"
+
+  messages <- map(seq(6, 120, by = 6), \(hour) {
+    file  <- sprintf(url, hour)
+    index <- readLines(paste0(file, ".idx"))
+    row   <- grep(":APCP:surface:", index)[1]              # APCP = precipitation
+    bytes <- as.numeric(str_split_i(index[row + 0:1], ":", 2))
+    range <- sprintf("%.0f-%.0f", bytes[1], bytes[2] - 1)
+    curl::curl_fetch_memory(file, curl::new_handle(range = range))$content
+  })
+
+  writeBin(unlist(messages), grib_file)
+}
+```
+
+## Step 2: Read the envelopes
+
+`terra::describe()` shows the metadata of a file without loading the data. (It runs `gdalinfo`, in case you know it from the command line.) The result is a character vector with one element per line. Here is the part about the first map:
+
+```{r}
+meta <- describe(grib_file)
+
+start <- grep("^Band 1 ", meta)
+meta[start:(start + 14)] |>
+  str_trunc(75) |>
+  cat(sep = "\n")
+```
+
+Three lines are especially useful:
+
+-   `GRIB_COMMENT` tells us the variable: total precipitation, summed over 6 hours.
+-   `GRIB_UNIT` is kg/m². For water that is the same as **millimetres**, because one litre (1 kg) on one square metre is 1 mm deep.
+-   `GRIB_VALID_TIME` is the time stamp, but it looks strange.
+
+### Decoding the time stamp
+
+`GRIB_VALID_TIME` counts the **seconds since 1 January 1970**. This is a common way for computers to store time. We find all the lines with this tag, pull out the number, and convert it:
+
+```{r}
+valid_time <-
+  meta[grep("GRIB_VALID_TIME", meta)] |>
+  str_extract("-?\\d+") |>
+  as.numeric() |>
+  as.POSIXct(origin = "1970-01-01", tz = "UTC")
+
+head(valid_time, 4)
+```
+
+Two details matter here:
+
+-   The `-?` in the pattern allows a **minus sign**. Times before 1970 are negative, and long climate records often start in the 1940s or 50s.
+-   `tz = "UTC"` is important. Without it, R displays the times in the time zone of your computer, and your rain moves by an hour or two.
+
+## Step 3: Take out the maps
+
+The data itself can be read directly with `rast()`, as with any other raster file:
+
+```{r}
+rain <- rast(grib_file)
+rain
+```
+
+We get `r nlyr(rain)` layers, one for every 6 hours over 5 days, for the whole world. The layer names are not very helpful, so we replace them with our time stamps:
+
+```{r}
+names(rain) <- format(valid_time, "%d %b %H:%M")
+names(rain)[1:4]
+```
+
+Newer versions of `terra` also read the time on their own. We can use that to check our work:
+
+```{r}
+all(time(rain) == valid_time)
+```
+
+So why learn the manual way? Because the same trick works for every other tag on the envelope that `terra` does not read for you.
+
+::: callout-warning
+## Always look at the values
+
+GRIB files can be compressed in different ways, and not every installation can unpack all of them. For example, with `terra` 1.9.50 on a Mac, `rast()` opens a recent forecast from the European weather centre ECMWF and shows the right dates, but **every value is 0**. The only hint is a message in the console about a missing library (`libaec`). A quick `global(rain, "max")` tells you if something is wrong.
+:::
+
+```{r}
+global(rain, "max") |> head(3)
+```
+
+Here we have real numbers, so we can continue.
+
+## Step 4: Use the data
+
+### Where will it rain?
+
+Each layer is the rain of 6 hours, so the sum of all layers is the total for the 5 days. We crop the world to Central Europe and add the country borders:
+
+```{r}
+#| results: hide
+borders <- geodata::world(resolution = 5, path = "data")
+```
+
+```{r}
+#| classes: preview-image
+#| fig-alt: "Map of Central Europe with the predicted rain over five days. The highest values, almost 400 mm, are in Austria, and there is a second maximum at the border between Czechia and Poland. Dresden is at the edge of the rain area."
+total <-
+  rain |>
+  crop(ext(8, 24, 45.5, 54.5)) |>
+  sum()
+
+places <- tibble(
+  name = c("Dresden", "Jeseník"),
+  lon  = c(13.74, 17.20),
+  lat  = c(51.05, 50.23)
+)
+
+plot(total, col = blues, main = "Predicted rain, 12 to 16 September 2024 (mm)")
+lines(borders, col = "grey40")
+points(places$lon, places$lat, pch = 21, bg = "white", col = ink, cex = 1.3)
+text(places$lon, places$lat, places$name, pos = 3, col = ink)
+```
+
+### When will it rain?
+
+`extract()` reads the values at a location from all layers at once. We get one row per place and one column per layer, and reshape this into a long table:
+
+```{r}
+rain_at_places <-
+  terra::extract(rain, as.matrix(places[c("lon", "lat")])) |>
+  set_names(as.character(seq_along(valid_time))) |>
+  mutate(name = places$name) |>
+  pivot_longer(-name, names_to = "layer", values_to = "mm") |>
+  mutate(time = valid_time[as.integer(layer)]) |>
+  mutate(total = cumsum(mm), .by = name)
+
+totals <- slice_max(rain_at_places, time, by = name)
+```
+
+```{r}
+#| fig-asp: 0.55
+#| fig-alt: "Line chart of the accumulated predicted rain in Jeseník and Dresden. Jeseník climbs steeply to about 300 mm, Dresden reaches about 80 mm."
+ggplot(rain_at_places, aes(time, total, color = name)) +
+  geom_line(linewidth = 0.9) +
+  geom_text(data = totals, aes(label = paste0(name, "\n", round(total), " mm")),
+            hjust = 0, nudge_x = 5000, color = ink, size = 3.5, lineheight = 0.95) +
+  scale_color_manual(values = c("Dresden" = orange, "Jeseník" = blue), guide = "none") +
+  scale_x_datetime(date_breaks = "1 day", date_labels = "%d %b",
+                   expand = expansion(mult = c(0.02, 0.15))) +
+  labs(x = NULL, y = "Rain since 12 September (mm)") +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank())
+```
+
+The model expected `r round(totals$total[totals$name == "Jeseník"])` mm for Jeseník in the Czech mountains. The weather station there measured 536 mm in five days, [according to World Weather Attribution](https://spiral.imperial.ac.uk/server/api/core/bitstreams/3ca08f54-c417-4b52-a3d4-aa57452f666a/content). So the forecast warned of an extreme event, but it was still far too low for this place. One reason is the size of the pixels: 0.25° is more than 25 km from north to south, and one value has to stand for mountains and valleys together.
+
+## Step 5: Save it in a simpler format
+
+If you want to open the result in QGIS or send it to somebody, save it as a GeoTIFF:
+
+```{r}
+rain |>
+  crop(ext(8, 24, 45.5, 54.5)) |>
+  writeRaster("data/boris_rain.tif", overwrite = TRUE)
+```
+
+## Everything in one function
+
+```{r}
+read_grib <- function(file, write_raster = FALSE) {
+
+  meta <- terra::describe(file)
+
+  valid_time <-
+    meta[grep("GRIB_VALID_TIME", meta)] |>
+    stringr::str_extract("-?\\d+") |>
+    as.numeric() |>
+    as.POSIXct(origin = "1970-01-01", tz = "UTC")
+
+  r <- terra::rast(file)
+  names(r) <- format(valid_time, "%Y-%m-%d %H:%M")
+
+  if (write_raster) {
+    terra::writeRaster(r, fs::path_ext_set(file, "tif"), overwrite = TRUE)
+  }
+
+  r
+}
+
+read_grib(grib_file) |> names() |> head(3)
+```
+
+## Summary
+
+| Function                | What it does                                      |
+|:------------------------|:--------------------------------------------------|
+| `describe(file)`        | show the metadata without loading the data        |
+| `rast(file)`            | read all maps as layers                           |
+| `time(r)`               | get the time stamps, if `terra` recognised them   |
+| `global(r, "max")`      | one number per layer, good for a quick check      |
+| `extract(r, points)`    | read the values of all layers at a location       |
+| `writeRaster(r, file)`  | save as GeoTIFF or another format                 |
+
+*Data: GFS forecast of 12 September 2024, 00 UTC, from NOAA; country borders from [GADM](https://gadm.org), free for non-commercial use.*

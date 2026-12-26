@@ -1,0 +1,295 @@
+---
+title: "Finding a Burnt Area from Space"
+author: "djani"
+date: "2026-01-16"
+description: "Spectral indices, image differences, spectral distance and time series with Sentinel-2, for the 2025 wildfire in the Gohrischheide."
+categories: [spatial data, terra, remote sensing]
+---
+
+```{r}
+#| include: false
+knitr::opts_chunk$set(
+  fig.retina = 2,
+  fig.width = 7,
+  fig.asp = 0.62,
+  fig.align = "center"
+)
+```
+
+Google Earth Engine is popular for small apps that explore satellite images: you choose an index from a menu, calculate the difference between two dates, map the "spectral distance" and draw a time series. In this post we build the core of such an app in R, without an account and with only a few lines per feature.
+
+Our example is the wildfire in the **Gohrischheide**, a heathland north-west of Dresden. It started on 1 July 2025 and, [according to Wikipedia](https://de.wikipedia.org/wiki/Gohrischheide_und_Elbniederterrasse_Zeithain), burnt about 2,400 hectares.
+
+```{r}
+library(tidyverse)
+library(terra)
+
+# one look for all figures
+ink       <- "#191919"
+blue      <- "#257de0"
+orange    <- "#c9540a"
+blues     <- colorRampPalette(c("#ffffff", "#cce3fd", "#84b9f3", "#257de0", "#0e3d7e"))(100)
+diverging <- colorRampPalette(c("#0e3d7e", "#257de0", "#efefef", "#dc3c3d", "#8a1a1b"))(101)
+```
+
+## Step 1: Load two images
+
+Sentinel-2 images are stored on the web as *cloud-optimised* GeoTIFFs. This means we can read only the part we need. Put `/vsicurl/` in front of the address, and `terra` treats the file as if it were on your computer.
+
+The satellite measures the light in 13 bands. We take six of them. Some have pixels of 10 m and some of 20 m, so we bring them all to 20 m.
+
+```{r}
+heath <- ext(380500, 388000, 5691500, 5700000)
+
+bands <- c(blue = "B02", green = "B03", red = "B04",
+           nir = "B8A", swir1 = "B11", swir2 = "B12")
+
+read_scene <- function(scene, bands) {
+  layers <- lapply(bands, \(band) {
+    r <- rast(paste0("/vsicurl/https://sentinel-cogs.s3.us-west-2.amazonaws.com/",
+                     "sentinel-s2-l2a-cogs/33/U/UT/2025/", scene, "/", band, ".tif")) |>
+      crop(heath)
+    if (res(r)[1] < 20) r <- aggregate(r, 20 / res(r)[1])
+    r
+  })
+  setNames(rast(layers), names(bands))
+}
+```
+
+We use an image from the morning of 1 July and one from 12 August. Both are cloud-free. To avoid downloading them every time, we save them:
+
+```{r}
+dir.create("data", showWarnings = FALSE)
+
+if (!file.exists("data/before.tif")) {
+  read_scene("7/S2C_33UUT_20250701_0_L2A", bands) |> writeRaster("data/before.tif")
+}
+if (!file.exists("data/after.tif")) {
+  read_scene("8/S2A_33UUT_20250812_0_L2A", bands) |> writeRaster("data/after.tif")
+}
+
+# stored as whole numbers from 0 to 10,000: convert to reflectance (0 to 1)
+before <- rast("data/before.tif") / 10000
+after  <- rast("data/after.tif")  / 10000
+```
+
+A computer screen has three colours, so we can show three bands at a time. In this **false colour** combination, shortwave infrared is shown as red, near infrared as green, and visible red as blue. Healthy plants look green, and burnt areas dark red.
+
+```{r}
+#| classes: preview-image
+#| fig-alt: "Two false colour satellite images of the Gohrischheide. On 1 July the heath is green and brown. On 12 August a large dark red area covers the middle, with a second one to the west."
+# everything brighter than 0.35 gets full brightness, so the image is not too dark
+false_colour <- function(x, ...) {
+  x[[c("swir2", "nir", "red")]] |>
+    clamp(0, 0.35) |>
+    plotRGB(scale = 0.35, ...)
+}
+
+par(mfrow = c(1, 2))
+false_colour(before, main = "1 July 2025",    mar = c(1, 1, 2, 1))
+false_colour(after,  main = "12 August 2025", mar = c(1, 1, 2, 1))
+```
+
+## Step 2: Calculate indices
+
+An **index** combines two or more bands into one number that answers one question. Many of them have the same form, the *normalised difference*:
+
+$$\frac{a - b}{a + b}$$
+
+The result is between −1 and 1. Dividing by the sum has a practical advantage: if a slope is in the shade and both bands are half as bright, the index stays the same.
+
+| Index | Bands                | Question                                 |
+|:------|:---------------------|:-----------------------------------------|
+| NDVI  | nir, red             | How much green vegetation is there?      |
+| GNDVI | nir, green           | The same, more sensitive to chlorophyll  |
+| NDMI  | nir, swir1           | How much water is in the plants?         |
+| MNDWI | green, swir1         | Is it open water?                        |
+| NBR   | nir, swir2           | Did it burn?                             |
+
+In the app, the user picked the index from a drop-down menu. In R, a **named list of functions** does the same job:
+
+```{r}
+norm_diff <- function(a, b) (a - b) / (a + b)
+
+indices <- list(
+  NDVI  = \(x) norm_diff(x$nir,   x$red),
+  GNDVI = \(x) norm_diff(x$nir,   x$green),
+  NDMI  = \(x) norm_diff(x$nir,   x$swir1),
+  MNDWI = \(x) norm_diff(x$green, x$swir1),
+  NBR   = \(x) norm_diff(x$nir,   x$swir2)
+)
+```
+
+Now `indices$NDVI(before)` or `indices[["NBR"]](after)` gives us the map we want. And if you need another index, you add one line.
+
+For fires we use the **NBR**, the *Normalized Burn Ratio*. Living plants reflect a lot of near infrared and little shortwave infrared. For charcoal and bare soil it is the other way round. So a fire makes the NBR drop sharply.
+
+## Step 3: Subtract the two dates
+
+```{r}
+dnbr <- indices$NBR(before) - indices$NBR(after)
+```
+
+This is the **dNBR** (the *d* is for difference). Because we subtract *after* from *before*, positive values mean loss of vegetation. The U.S. Geological Survey has suggested classes for it, and from 0.27 on they speak of at least moderate burn severity:
+
+```{r}
+#| fig-alt: "Two maps. Left: the dNBR, with a large red area in the heath. Right: the pixels above 0.27, which show the burnt area and also some fields around it."
+burnt <- dnbr > 0.27
+
+par(mfrow = c(1, 2))
+plot(dnbr, col = diverging, range = c(-1, 1), fill_range = TRUE,
+     main = "dNBR", mar = c(2, 2, 2, 4))
+plot(burnt, col = c("grey95", orange), legend = FALSE,
+     main = "dNBR > 0.27", mar = c(2, 2, 2, 4))
+```
+
+The burnt area is clearly visible. But there is a problem: some of the **fields** around the heath are marked too. A field that was green in July and harvested in August also lost its vegetation. The index cannot tell a fire from a combine harvester.
+
+### Clean up and measure
+
+One simple way out is size. The fire left large connected areas, while fields are smaller. `patches()` gives each connected group of pixels its own number, and we keep only the groups larger than 100 hectares. A pixel of 20 × 20 m has 0.04 hectares.
+
+```{r}
+groups <- patches(ifel(burnt, 1, NA))
+
+large <-
+  freq(groups) |>
+  mutate(hectares = count * 0.04) |>
+  filter(hectares > 100) |>
+  arrange(desc(hectares)) |>
+  select(group = value, hectares)
+
+knitr::kable(large, digits = 0)
+```
+
+```{r}
+#| fig-width: 5
+#| fig-asp: 1
+#| fig-alt: "The outline of the large burnt patches in white, drawn over the false colour image of 12 August. It follows the dark red area closely."
+fire_area <- ifel(groups %in% large$group, 1, NA)
+
+false_colour(after, mar = 1)
+lines(as.polygons(fire_area), col = "white", lwd = 1.5)
+```
+
+The outline follows the burnt area well. It is not perfect: in the south-east, a field that touches the fire was included.
+
+Together these areas have **`r format(round(sum(large$hectares)), big.mark = ",")` hectares**. This is less than the reported 2,400, and there are good reasons for it. Our threshold leaves out lightly burnt places, and by 12 August, six weeks after the start, grass had time to grow back. The official number also describes the area inside the fire, including spots that did not burn. With a threshold of 0.1, where low severity begins, `r format(round(global(dnbr > 0.1, "sum", na.rm = TRUE)[[1]] * 0.04, -1), big.mark = ",")` hectares are above it, but this includes a lot of fields.
+
+So "how large was the fire?" does not have one exact answer. It depends on where you draw the line.
+
+## Step 4: Spectral distance
+
+An index looks at two bands. But what if we do not know what kind of change we are looking for? Then we can use all bands at once and ask: **how far did each pixel move?**
+
+It is the Pythagorean theorem. With two bands, a pixel is a point on a sheet of paper, and the distance between "before" and "after" is a straight line. With six bands we cannot draw it any more, but the formula is the same:
+
+$$d = \sqrt{\sum_{i=1}^{6} (\text{before}_i - \text{after}_i)^2}$$
+
+```{r}
+distance <- sqrt(sum((before - after)^2))
+```
+
+```{r}
+#| fig-width: 5
+#| fig-asp: 0.95
+#| fig-alt: "Map of the spectral distance. The strongest changes are fields around the heath, the burnt area shows only medium values."
+plot(distance, col = blues, range = c(0, 0.4), fill_range = TRUE, main = "Spectral distance")
+```
+
+```{r}
+#| include: false
+in_fire  <- global(mask(distance, fire_area), "mean", na.rm = TRUE)[[1]]
+top_1    <- distance > global(distance, quantile, probs = 0.99, na.rm = TRUE)[[1]]
+top_fire <- 100 * global(mask(top_1, fire_area), "sum", na.rm = TRUE)[[1]] / global(top_1, "sum", na.rm = TRUE)[[1]]
+```
+
+Now the fields stand out most, and the fire is only in the middle range. Of the 1% of pixels with the largest distance, only `r round(top_fire)`% are in the burnt area. A ripe field that is ploughed or turns green changes in *all* bands. The heath was already dark and dry before the fire, so it had less far to go.
+
+The two methods answer different questions:
+
+-   **Spectral distance**: *how much* did it change? Good for a first look, when you do not know what to expect.
+-   **Index difference**: did it change *in this particular way*? Better, if you know what you are looking for.
+
+## Step 5: Follow the heath over time
+
+Two images show that something changed, but not when. For this we need more dates. We calculate the average NBR for two small areas: one inside the burnt area, and a piece of woodland nearby that did not burn.
+
+Not every image is cloud-free. Luckily, each one comes with a **scene classification** (`SCL`), which labels every pixel. We keep vegetation (4), bare ground (5) and unclassified (7), and we only use a date if at least 90% of an area is visible.
+
+```{r}
+areas <- list(
+  "Burnt"     = ext(384200, 385800, 5694500, 5697000),
+  "Not burnt" = ext(381800, 383200, 5691600, 5692800)
+)
+
+scenes <- c(
+  "4/S2A_33UUT_20250404_0_L2A", "4/S2B_33UUT_20250420_0_L2A",
+  "5/S2C_33UUT_20250512_0_L2A", "6/S2C_33UUT_20250614_0_L2A",
+  "6/S2B_33UUT_20250619_0_L2A", "7/S2C_33UUT_20250701_0_L2A",
+  "7/S2B_33UUT_20250719_0_L2A", "8/S2A_33UUT_20250812_0_L2A",
+  "8/S2B_33UUT_20250818_0_L2A", "9/S2B_33UUT_20250907_0_L2A",
+  "9/S2C_33UUT_20250929_0_L2A"
+)
+
+nbr_over_time <- function(scene) {
+  x     <- read_scene(scene, c(nir = "B8A", swir2 = "B12", scl = "SCL"))
+  nbr   <- mask(indices$NBR(x), x$scl %in% c(4, 5, 7), maskvalues = FALSE)
+
+  map(areas, \(area) {
+    part <- crop(nbr, area)
+    tibble(nbr     = global(part, "mean", na.rm = TRUE)[[1]],
+           visible = global(!is.na(part), "mean")[[1]])
+  }) |>
+    list_rbind(names_to = "area") |>
+    mutate(date = ymd(str_extract(scene, "\\d{8}")))
+}
+
+if (!file.exists("data/time_series.rds")) {
+  map(scenes, nbr_over_time) |>
+    list_rbind() |>
+    write_rds("data/time_series.rds")
+}
+
+time_series <-
+  read_rds("data/time_series.rds") |>
+  filter(visible >= 0.9)
+```
+
+```{r}
+#| fig-asp: 0.55
+#| fig-alt: "Line chart of the NBR from April to September 2025. The unburnt woodland stays high all summer. The burnt area drops sharply after 1 July and has only partly recovered by the end of September."
+ggplot(time_series, aes(date, nbr, color = area)) +
+  geom_vline(xintercept = ymd("2025-07-01"), color = "grey60", linetype = "dashed") +
+  annotate("text", x = ymd("2025-07-03"), y = Inf, label = "Fire starts",
+           hjust = 0, vjust = 1.5, size = 3.5, color = ink) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 2.5) +
+  geom_text(data = slice_max(time_series, date, by = area), aes(label = area),
+            hjust = 0, nudge_x = 3, size = 3.5, color = ink) +
+  scale_color_manual(values = c("Burnt" = orange, "Not burnt" = blue), guide = "none") +
+  scale_x_date(date_breaks = "1 month", date_labels = "%b",
+               expand = expansion(mult = c(0.03, 0.15))) +
+  labs(x = NULL, y = "Average NBR") +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank())
+```
+
+The image from 19 July is missing because it was too cloudy, so the first clear view after the fire is from August.
+
+The line for the unburnt woodland is important. Without it, somebody could say that the heath always dries out in July. But the woodland nearby had the same weather and hardly changed, so the drop must have another cause.
+
+## Summary
+
+| Feature in the app        | In R                                                    |
+|:--------------------------|:--------------------------------------------------------|
+| Load an area of interest  | `rast("/vsicurl/https://...") |> crop(area)`            |
+| Choose an index           | a named list of functions, `indices$NBR(x)`             |
+| Difference of two dates   | `index(before) - index(after)`                          |
+| Spectral distance         | `sqrt(sum((before - after)^2))`                         |
+| Hide clouds               | `mask()` with the `SCL` band                            |
+| Time series of an area    | `crop()` and `global(x, "mean")` for every date         |
+
+What happens if you do not know the signature of a fire and only look for "unusual" pixels? You can read about that in [Outlier Detection in Many Rasters at Once](../outlier-detection/index.qmd), with the same fire.
+
+*Data: contains modified Copernicus Sentinel data 2025, from the [Sentinel-2 archive on AWS](https://registry.opendata.aws/sentinel-2-l2a-cogs/).*

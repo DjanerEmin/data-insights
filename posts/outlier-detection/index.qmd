@@ -1,0 +1,278 @@
+---
+title: "Outlier Detection in Many Rasters at Once"
+author: "djani"
+date: "2026-03-31"
+description: "Keeping rasters in a data frame, finding unusual pixels with the two standard deviations rule, and why the rule can miss a large wildfire."
+categories: [spatial data, terra, tidyverse, statistics]
+---
+
+```{r}
+#| include: false
+knitr::opts_chunk$set(
+  fig.retina = 2,
+  fig.width = 7,
+  fig.asp = 0.65,
+  fig.align = "center"
+)
+```
+
+You have two satellite images of the same place, one from before and one from after an event. Which pixels changed in an unusual way? And how do you answer that for many areas and many bands without copying your code a dozen times?
+
+This post has two parts. First, a practical trick: **rasters can live inside a data frame**, right next to their metadata. Then a classic rule for finding outliers, and an example where it goes wrong.
+
+```{r}
+library(tidyverse)
+library(terra)
+
+# one look for all maps
+ink       <- "#191919"
+orange    <- "#c9540a"
+blues     <- colorRampPalette(c("#ffffff", "#cce3fd", "#84b9f3", "#257de0", "#0e3d7e"))(100)
+diverging <- colorRampPalette(c("#0e3d7e", "#257de0", "#efefef", "#dc3c3d", "#8a1a1b"))(101)
+```
+
+## The data
+
+On 1 July 2025, a large wildfire started in the Gohrischheide, a heathland north-west of Dresden. We compare two cloud-free Sentinel-2 images: from the morning of **1 July** and from **12 August**. We look at three areas (the heath with the fire, and two farming areas next to it) and four bands (green, red, near infrared and shortwave infrared).
+
+The two images are never identical, even where nothing happened: the sun is lower and the plants are drier. To take this into account, we predict the second image from the first with a simple linear regression. What the regression cannot explain is the **residual**:
+
+> residual = what we see in August − what we would expect from July
+
+A residual around 0 means "changed like everything else". A large one, positive or negative, means "something else happened here".
+
+The next chunk downloads the images and saves one residual raster per area and band. You can skip it, the interesting part starts after it.
+
+```{r}
+#| code-fold: true
+#| code-summary: "Show the code that prepares the residuals"
+dir.create("data/residuals", recursive = TRUE, showWarnings = FALSE)
+
+scenes <- c("20250701" = "7/S2C_33UUT_20250701_0_L2A",
+            "20250812" = "8/S2A_33UUT_20250812_0_L2A")
+bands  <- c(green = "B03", red = "B04", nir = "B8A", swir = "B12")
+aois   <- list(AOI01 = ext(381000, 387000, 5691500, 5699500),   # heath with the fire
+               AOI02 = ext(383000, 389000, 5699500, 5705000),   # farmland
+               AOI03 = ext(389000, 396000, 5692500, 5699500))   # farmland and ponds
+
+# read one band directly from the web, cropped and at 20 m resolution
+read_band <- function(scene, band) {
+  r <- rast(paste0("/vsicurl/https://sentinel-cogs.s3.us-west-2.amazonaws.com/",
+                   "sentinel-s2-l2a-cogs/33/U/UT/2025/", scene, "/", band, ".tif")) |>
+    crop(ext(381000, 396000, 5691500, 5705000))
+  if (res(r)[1] < 20) r <- aggregate(r, 20 / res(r)[1])
+  r / 10000   # stored as whole numbers, convert to reflectance
+}
+
+if (length(list.files("data/residuals", "residuals.tif$")) < 12) {
+  for (b in names(bands)) {
+    before <- read_band(scenes[1], bands[b])
+    after  <- read_band(scenes[2], bands[b])
+
+    for (a in names(aois)) {
+      x <- crop(before, aois[[a]])
+      y <- crop(after,  aois[[a]])
+      line <- coef(lm(values(y)[, 1] ~ values(x)[, 1]))
+      writeRaster(
+        y - (line[1] + line[2] * x),
+        paste0("data/residuals/", paste(names(scenes)[1], names(scenes)[2], b, a, "residuals", sep = "_"), ".tif"),
+        overwrite = TRUE
+      )
+    }
+  }
+}
+```
+
+## Part 1: Rasters in a data frame
+
+### Find the files
+
+`fs::dir_ls()` lists all files that match a pattern:
+
+```{r}
+files <- fs::dir_ls("data/residuals", regexp = "residuals\\.tif$")
+
+length(files)
+fs::path_file(files[1:3])
+```
+
+The file names follow a system: *date before*, *date after*, *band*, *area*, *type*. That means the names already are a small table, we only have to split them at the underscores:
+
+```{r}
+rasters <-
+  tibble(path = as.character(files)) |>
+  mutate(name = fs::path_ext_remove(fs::path_file(path))) |>
+  separate_wider_delim(name, delim = "_",
+                       names = c("before", "after", "band", "aoi", "type"))
+
+rasters |>
+  select(-path) |>
+  head(3) |>
+  knitr::kable()
+```
+
+This is a good reason to name your files consistently!
+
+### Load the rasters into a column
+
+A column of a data frame does not have to contain numbers or text. It can also be a **list**, and a list can contain anything, even rasters. `map()` applies `rast()` to every path:
+
+```{r}
+rasters <-
+  rasters |>
+  mutate(residual = map(path, rast))
+```
+
+Now every raster sits in the same row as its description. To get the red band of area 3, we do not need to remember a file name or a position. We just filter:
+
+```{r}
+rasters |>
+  filter(aoi == "AOI03", band == "red") |>
+  pull(residual)
+```
+
+## Part 2: Find the outliers
+
+### The rule
+
+A common rule says: a value is an outlier if it is more than **two standard deviations** away from the mean. The mean of our residuals is 0 (a regression always makes sure of that), so we only need the standard deviation of each raster. `global()` calculates one number for a whole raster:
+
+```{r}
+rasters <-
+  rasters |>
+  mutate(
+    sd        = map_dbl(residual, \(r) global(r, "sd", na.rm = TRUE)[[1]]),
+    threshold = 2 * sd
+  )
+```
+
+Notice `map_dbl()` instead of `map()`: we expect one number per raster, so we want a normal number column and not a list.
+
+There is nothing magic about the 2. It is a convention. If the values follow a normal distribution, about 95% of them are inside this range, so **about 5% will always be "outliers"**, even if nothing special happened. Keep this in mind, we will need it again. Another well-known rule is the one from the boxplot: everything further than 1.5 times the box height away from the box.
+
+### Create the masks
+
+We write a small function that turns a residual raster into a mask: 1 for outliers and `NA` for everything else. The matrix has three columns: *from*, *to* and *new value*.
+
+```{r}
+keep_outliers <- function(x, threshold, ...) {
+  rules <- matrix(c(-Inf,       -threshold,  1,
+                    -threshold,  threshold, NA,
+                     threshold,  Inf,        1),
+                  ncol = 3, byrow = TRUE)
+  classify(x, rules, ...)
+}
+```
+
+This function needs three things that change from row to row: the raster, the threshold and the name of the output file. `map()` can only handle one input, but `pmap()` takes a list with as many as you like and goes through them in parallel:
+
+```{r}
+rasters <-
+  rasters |>
+  mutate(
+    outfile  = str_replace(path, "residuals\\.tif$", "outliers.tif"),
+    outliers = pmap(list(x = residual, threshold = threshold, filename = outfile),
+                    keep_outliers,
+                    datatype = "INT1U", overwrite = TRUE)
+  )
+```
+
+Twelve rasters, one step, and no copied code.
+
+### Look at the result
+
+How many percent of the pixels are outliers?
+
+```{r}
+rasters <-
+  rasters |>
+  mutate(percent = map_dbl(outliers, \(r) 100 * global(!is.na(r), "mean")[[1]]))
+
+rasters |>
+  select(aoi, band, percent) |>
+  pivot_wider(names_from = band, values_from = percent) |>
+  knitr::kable(digits = 1)
+```
+
+Look at the table and try to guess which area had the wildfire. You cannot. All values are between `r round(min(rasters$percent), 1)` and `r round(max(rasters$percent), 1)`%, close to the 5% that we would get anyway. The map shows what is going on:
+
+```{r}
+#| classes: preview-image
+#| fig-asp: 0.62
+#| fig-alt: "Two maps of the heath. Left: shortwave infrared residuals, with a large area of raised values in the middle where the fire was. Right: the outliers, which are mostly fields at the edges. The burnt area in the middle is almost empty."
+fire <- filter(rasters, aoi == "AOI01", band == "swir")
+r    <- fire$residual[[1]]
+
+par(mfrow = c(1, 2))
+plot(r, col = diverging, range = c(-0.2, 0.2), fill_range = TRUE,
+     main = "Residuals (SWIR)", mar = c(2, 2, 2, 4))
+plot(!is.na(fire$outliers[[1]]), col = c("grey95", orange), legend = FALSE,
+     main = "Outliers (> 2 SD)", mar = c(2, 2, 2, 4))
+```
+
+## Where is the fire?
+
+The outliers are real changes, but they are mostly **fields around the heath**, where crops were harvested or have grown. The burnt area in the middle covers roughly 30% of the map, and almost nothing of it is marked. You can see it clearly in the residuals on the left, so why does the rule miss it?
+
+The answer is in the threshold. A harvested field changes from one extreme to the other, and these fields decide how large the standard deviation is. The burnt heath also changed, everywhere and in the same direction, but **less than the fields**. So it stays below the threshold.
+
+It is like trying to hear a conversation at a rock concert. People are talking, but the music sets the volume.
+
+### A better yardstick
+
+What is "normal" depends on what we compare with. So instead of the whole map, let's take a quiet piece of heath that did not burn, and calculate the mean and the standard deviation only there:
+
+```{r}
+quiet <- crop(r, ext(381800, 383300, 5691600, 5693000))
+
+quiet_mean <- global(quiet, "mean")[[1]]
+quiet_sd   <- global(quiet, "sd")[[1]]
+
+c(whole_map = fire$sd, quiet_heath = quiet_sd)
+```
+
+The standard deviation is now much smaller, and so is the threshold:
+
+```{r}
+#| fig-width: 4.5
+#| fig-asp: 1.15
+#| fig-alt: "Map of the pixels that are unusual compared with the quiet heath. The burnt area is now almost completely marked, but so are most of the fields around it."
+unusual <- abs(r - quiet_mean) > 2 * quiet_sd
+
+plot(unusual, col = c("grey95", orange), legend = FALSE,
+     main = "Unusual compared with quiet heath")
+```
+
+Now the fire is there, but so are most of the fields: `r round(100 * global(unusual, "mean")[[1]])`% of the map is "unusual". We found the fire, but we cannot tell it apart from the harvest.
+
+### What to ask before you use the rule
+
+-   **Is the thing I am looking for the strongest change in my image?** If something else changes more, it will set the threshold.
+-   **What is my comparison?** The whole image is only the default. A reference area is often the better choice.
+-   **Do I know what the change looks like?** An outlier rule only tells you *that* something is unusual, not *what* it is. If you know the signature, look for exactly that. Fire has a typical one in the infrared, and in [Finding a Burnt Area from Space](../burn-detection/index.qmd) we use it to map the same fire.
+
+## Save your work
+
+The masks are already on the disk, because we gave `classify()` a file name. If you also want to keep the table, save it **without** the raster columns:
+
+```{r}
+rasters |>
+  select(!where(is.list)) |>
+  write_rds("data/outliers.rds")
+```
+
+A `terra` raster in R is only a pointer to the data. If you save it inside a data frame and open it tomorrow, the pointer leads nowhere. The paths, however, still work, and `mutate(outliers = map(outfile, rast))` brings everything back.
+
+## Summary
+
+| Function                 | What it does                                                 |
+|:-------------------------|:-------------------------------------------------------------|
+| `fs::dir_ls()`           | list the files that match a pattern                          |
+| `separate_wider_delim()` | split the file name into columns                             |
+| `map(x, f)`              | apply `f` to each element, the result is a list              |
+| `map_dbl(x, f)`          | the same, but the result is a number column                  |
+| `pmap(list(...), f)`     | the same, with several inputs in parallel                    |
+| `global(r, "sd")`        | one number for a whole raster                                |
+| `classify(r, matrix)`    | replace ranges of values with new values                     |
+
+*Data: contains modified Copernicus Sentinel data 2025, from the [Sentinel-2 archive on AWS](https://registry.opendata.aws/sentinel-2-l2a-cogs/).*
