@@ -8,3 +8,6 @@
 *.csv
 
 **/*.quarto_ipynb
+
+# downloaded data (GADM may not be redistributed)
+/posts/*/data/

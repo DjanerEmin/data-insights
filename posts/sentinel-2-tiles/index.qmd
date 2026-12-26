@@ -1,0 +1,252 @@
+---
+title: "Which Sentinel-2 Tiles Cover Germany?"
+author: "djani"
+date: "2026-12-26"
+description: "Finding the satellite image tiles for each German state with sf: administrative borders, spatial filters and spatial joins."
+categories: [spatial data, sf, tidyverse]
+---
+
+```{r}
+#| include: false
+knitr::opts_chunk$set(
+  fig.retina = 2,
+  fig.width = 6,
+  fig.asp = 1.15,
+  fig.align = "center"
+)
+```
+
+The **Sentinel-2** satellites photograph the Earth's land surface every few days, and the images are free. They are delivered in square **tiles**, each with a short name like `32UPU`. So before you can download anything, you need to know which tiles cover the place you are interested in.
+
+In this post we answer that question for Germany and its 16 states. We need two ingredients:
+
+1.  the **borders** of the states, and
+2.  the **grid** of Sentinel-2 tiles.
+
+Then we let R work out which ones overlap.
+
+```{r}
+library(tidyverse)
+library(sf)
+
+# one look for all maps
+ink   <- "#191919"
+blue  <- "#257de0"
+theme_set(theme_void(base_size = 12))
+```
+
+`sf` stores spatial data as a normal data frame with one extra column, `geometry`, which holds the shape of each row. That means the usual `dplyr` verbs work on maps too.
+
+## Step 1: Get the borders
+
+### Option A: NUTS regions
+
+[NUTS](https://ec.europa.eu/eurostat/web/nuts) is Eurostat's system for dividing Europe into statistical regions. Level 1 in Germany corresponds to the 16 states. The `cartography` package comes with a copy, so there is nothing to download.
+
+```{r}
+#| fig-alt: "Map of Germany's 16 NUTS level 1 regions with simplified borders, each labelled with its code from DE1 to DEG."
+nuts <-
+  st_as_sf(cartography::nuts1.spdf) |>
+  filter(str_starts(id, "DE"))
+
+ggplot(nuts) +
+  geom_sf(fill = "grey95", color = ink) +
+  geom_sf_text(aes(label = id), size = 3)
+```
+
+This is quick, but the borders are simplified, they date from the 2006 version of NUTS, and we only get codes instead of names. For a current version, have a look at the `giscoR` package.
+
+### Option B: GADM
+
+`geodata::gadm()` downloads detailed borders for any country in the world. `level = 1` means the first level below the country, which in Germany is the states. The file is saved in `path`, so it is downloaded only once.
+
+```{r}
+#| results: hide
+dir.create("data", showWarnings = FALSE)
+
+states <-
+  geodata::gadm(country = "DE", level = 1, path = "data") |>
+  st_as_sf() |>
+  select(state = NAME_1, type = TYPE_1)
+```
+
+GADM delivers 11 columns, but we only keep the two we need. The geometry is *sticky*: it stays, even though we did not select it. To print a compact table without it, we use `st_drop_geometry()`:
+
+```{r}
+states |>
+  st_drop_geometry() |>
+  head(4) |>
+  knitr::kable()
+```
+
+We continue with these borders, because they are more precise and have proper names.
+
+## Step 2: Get the tile grid
+
+The grid for the whole world is published as a KML file on the [Sentinel-2 product page](https://sentiwiki.copernicus.eu/web/s2-products). It is about 100 MB and takes a while to process, so we do it once and save the result.
+
+```{r}
+grid_file <- "data/tiles.rds"
+
+if (!file.exists(grid_file)) {
+  read_sf("https://sentinels.copernicus.eu/documents/247904/1955685/S2A_OPER_GIP_TILPAR_MPC__20151209T095117_V20150622T000000_21000101T000000_B00.kml") |>
+    st_collection_extract("POLYGON") |>  # 1. keep only the squares
+    st_zm() |>                           # 2. drop the height coordinate
+    group_by(tile = Name) |>             # 3. one row per tile
+    summarise() |>
+    saveRDS(grid_file)
+}
+
+grid <- readRDS(grid_file)
+```
+
+The file needs a bit of cleaning:
+
+1.  Every tile comes as a mix of a square and its centre point. `st_collection_extract()` keeps only the square.
+2.  The coordinates have a height value, which is not useful here. `st_zm()` removes it.
+3.  Some tiles near the 180° meridian, where the map "ends", are cut into two pieces. With `group_by()` and `summarise()` the pieces of a tile become one row again. For spatial data, `summarise()` also merges the shapes.
+
+The result is `r format(nrow(grid), big.mark = ",")` tiles for the whole world.
+
+### How to read a tile name
+
+The names are not random. They tell you where the tile is. Take `32UPU`, the tile with the centre of Munich:
+
+| Part | Meaning                                                                  |
+|:-----|:-------------------------------------------------------------------------|
+| `32` | **UTM zone**: a strip 6° of longitude wide. Zone 32 goes from 6° to 12° E |
+| `U`  | **Latitude band**: 8° high. Band U goes from 48° to 56° N                |
+| `PU` | **Grid square**: a 100 × 100 km square inside that zone and band         |
+
+The tiles themselves are a bit larger than the grid squares, about 110 × 110 km. So **neighbouring tiles overlap** by roughly 10 km, and a place near an edge appears in more than one tile.
+
+## Step 3: Keep only the tiles over Germany
+
+`st_filter(x, y)` works like `filter()`, but the condition is spatial: keep the rows of `x` that touch any shape in `y`.
+
+```{r}
+tiles <- st_filter(grid, states)
+
+nrow(grid)
+nrow(tiles)
+```
+
+From more than 56,000 tiles, only `r nrow(tiles)` are left. (In base R style you can write the same thing as `grid[states, ]`.)
+
+```{r}
+#| fig-width: 7
+#| classes: preview-image
+#| fig-alt: "Map of Germany with its state borders, covered by 69 overlapping, labelled Sentinel-2 tiles. Overlapping strips look darker."
+ggplot() +
+  geom_sf(data = states, fill = "grey95", color = NA) +
+  geom_sf(data = tiles, fill = blue, alpha = 0.15, color = blue, linewidth = 0.3) +
+  geom_sf(data = states, fill = NA, color = ink, linewidth = 0.3) +
+  # zone 32 labels go a bit up, the others a bit down, so they don't collide
+  geom_sf_text(data = tiles,
+               aes(label = tile, vjust = if_else(str_starts(tile, "32"), -0.5, 1.5)),
+               size = 2.3, color = ink) +
+  coord_sf(crs = 3035)
+```
+
+The darker strips are where tiles overlap. They are widest around 6° and 12° E, where two UTM zones meet: each zone has its own grid, and the two grids do not line up.
+
+### Touching is not covering
+
+`st_filter()` keeps a tile even if only a tiny corner of it reaches into Germany. To see how much of each tile is really German, we cut the tiles along the border with `st_intersection()` and compare the areas:
+
+```{r}
+germany <- st_union(states)  # merge the 16 states into one shape
+
+coverage <-
+  tiles |>
+  mutate(tile_area = st_area(geometry)) |>
+  st_intersection(germany) |>
+  mutate(percent = as.numeric(100 * st_area(geometry) / tile_area)) |>
+  st_drop_geometry() |>
+  select(tile, percent) |>
+  arrange(percent)
+
+coverage |>
+  head(5) |>
+  knitr::kable(digits = 1, col.names = c("Tile", "% in Germany"))
+```
+
+In `r sum(coverage$percent < 1)` tiles, less than 1% of the area is German. Depending on your project, you can probably skip them and save some downloads.
+
+## Step 4: Which tile belongs to which state?
+
+Now we connect the two tables. A normal join, like `left_join()`, matches rows with the same **value**, for example an ID. Our tables have no column in common, but both have a location. A **spatial join** matches rows whose **shapes** overlap:
+
+```{r}
+joined <- st_join(states, tiles)
+
+joined |>
+  st_drop_geometry() |>
+  head(4) |>
+  knitr::kable(row.names = FALSE)
+```
+
+Baden-Württemberg appears several times, once for every tile it touches. This is how we get from `r nrow(states)` states and `r nrow(tiles)` tiles to `r nrow(joined)` rows: **each row is one state–tile pair**. The pairs outnumber the tiles, because many tiles touch more than one state.
+
+One row per pair is good for computing, but not for reading. So we collapse it into one row per state, with all its tiles in one cell:
+
+```{r}
+tiles_by_state <-
+  joined |>
+  st_drop_geometry() |>
+  summarise(n     = n(),
+            tiles = str_flatten_comma(sort(tile)),
+            .by   = state) |>
+  arrange(desc(n))
+
+knitr::kable(tiles_by_state, col.names = c("State", "Tiles", "Names"))
+```
+
+This is the answer to our question: find your state and you have the tile names to search for.
+
+`st_drop_geometry()` is important here. Without it, `summarise()` would also merge the shapes of each state, which is slow and not needed.
+
+## Step 5: Zoom in on one state
+
+Finally, let's draw the tiles for Bavaria (*Bayern*). We take one state and use it as the filter for the tiles:
+
+```{r}
+#| fig-asp: 0.95
+#| fig-alt: "Map of Bavaria with a thick border, covered by its 22 labelled Sentinel-2 tiles. The neighbouring German states are drawn in grey."
+bayern       <- filter(states, state == "Bayern")
+bayern_tiles <- st_filter(tiles, bayern)
+
+# zoom to the area of the tiles
+zoom <- st_bbox(st_transform(bayern_tiles, 3035))
+
+ggplot() +
+  geom_sf(data = states, fill = "grey95", color = "grey60", linewidth = 0.3) +
+  geom_sf(data = bayern_tiles, fill = blue, alpha = 0.15, color = blue, linewidth = 0.3) +
+  geom_sf(data = bayern, fill = NA, color = ink, linewidth = 0.8) +
+  geom_sf_text(data = bayern_tiles,
+               aes(label = tile, vjust = if_else(str_starts(tile, "32"), -0.5, 1.5)),
+               size = 2.8, color = ink) +
+  coord_sf(crs  = 3035,
+           xlim = zoom[c("xmin", "xmax")],
+           ylim = zoom[c("ymin", "ymax")])
+```
+
+The map is built in layers, from bottom to top: all states in grey, the `r nrow(bayern_tiles)` tiles, the border of Bavaria, and the labels. For another state, change `"Bayern"` to any name from the table above.
+
+If you want to use the list outside of R, save it as a CSV file:
+
+```{r}
+write_csv(tiles_by_state, "data/tiles_by_state.csv")
+```
+
+## Summary
+
+| Function              | What it does                                      |
+|:----------------------|:--------------------------------------------------|
+| `st_filter(x, y)`     | keep the rows of `x` that touch `y`               |
+| `st_join(x, y)`       | add the columns of `y` to `x` where shapes overlap |
+| `st_intersection(x, y)` | cut `x` along the borders of `y`                |
+| `st_union(x)`         | merge many shapes into one                        |
+| `st_drop_geometry(x)` | turn a map back into a normal table               |
+
+*Data: state borders from [GADM](https://gadm.org), free for non-commercial use; NUTS regions from the `cartography` package; tile grid from ESA/Copernicus.*
