@@ -4,7 +4,28 @@
     "href": "about.html",
     "title": "About",
     "section": "",
-    "text": "Data Insights is a collection of hands-on R tutorials — from the basics of pipes and functions to data wrangling with the tidyverse and statistics like t-tests and effect sizes.\nWritten by djani."
+    "text": "Hi, I’m Dzhaner Emin, or djani for short. I’m an ecologist turned remote sensing specialist, originally from Bulgaria and now living in Dresden, Germany. For about ten years I have used satellite images and other spatial data to answer questions about forests, farmland and natural hazards. Most of that work I did in R.\nI also teach R to beginners at the Volkshochschule Dresden, the city’s adult education centre."
+  },
+  {
+    "objectID": "about.html#about-this-blog",
+    "href": "about.html#about-this-blog",
+    "title": "About",
+    "section": "About this blog",
+    "text": "About this blog\nData Insights is a collection of topics and use cases inspired by my work and my studies. They range from programming and statistics to spatial data and remote sensing. Some posts explain a method or a tool, others work through a practical question with real data.\nI like to explain technical ideas by comparing them to something familiar, and to show each step along the way. You don’t need to read the posts in order, so start with whatever interests you."
+  },
+  {
+    "objectID": "about.html#background",
+    "href": "about.html#background",
+    "title": "About",
+    "section": "Background",
+    "text": "Background\nWork\n\n2020–2025: IABG, Dresden. Remote sensing analyst, then team lead for remote sensing from 2023\n2016–2019: Forschungszentrum Jülich. Research associate at the Institute of Bio- and Geosciences\n2016: EFTAS, Münster. Satellite image interpretation for agricultural subsidy checks\n2012–2013: Habitat and species mapping for Natura 2000 in Bulgaria, and conservation internships in Bulgaria and the UK\n\nEducation\n\n2013–2015: M.Sc. in Geo-Information Science and Earth Observation for Environmental Modelling and Management, University of Twente (Netherlands) and Lund University (Sweden)\n2007–2011: B.Sc. in Ecology and Nature Conservation, University of Forestry, Sofia (Bulgaria)\n\nTools: R, Python, SQL, QGIS and ArcGIS"
+  },
+  {
+    "objectID": "about.html#find-me-online",
+    "href": "about.html#find-me-online",
+    "title": "About",
+    "section": "Find me online",
+    "text": "Find me online\nGitHub · LinkedIn"
   },
   {
     "objectID": "posts/kaffee/index.html",

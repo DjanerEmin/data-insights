@@ -6,6 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
+<meta name="description" content="The person behind Data Insights.">
 
 <title>About – Data Insights</title>
 <style>
@@ -41,6 +42,7 @@ ul.task-list li input[type="checkbox"] {
 <script src="site_libs/quarto-html/scrollable-regions/scrollable-regions.js" type="module"></script>
 <script src="site_libs/quarto-html/popper.min.js"></script>
 <script src="site_libs/quarto-html/tippy.umd.min.js"></script>
+<script src="site_libs/quarto-html/anchor.min.js"></script>
 <link href="site_libs/quarto-html/tippy.css" rel="stylesheet">
 <link href="site_libs/quarto-html/quarto-syntax-highlighting-5de16f5e46225c21e2daa90d340bf64f.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="site_libs/bootstrap/bootstrap.min.js"></script>
@@ -112,23 +114,72 @@ ul.task-list li input[type="checkbox"] {
 <!-- margin-sidebar -->
     
 <!-- main -->
-<div class="quarto-about-jolla">
- <header id="title-block-header" class="quarto-title-block default">
+<main class="content" id="quarto-document-content" tabindex="-1">
+
+<header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
 <h1 class="title">About</h1>
 </div>
-<div class="quarto-title-meta">
+
+<div>
+  <div class="description">
+    The person behind Data Insights.
   </div>
-</header><main class="content" id="quarto-document-content" tabindex="-1">
-<p><strong>Data Insights</strong> is a collection of hands-on R tutorials — from the basics of pipes and functions to data wrangling with the tidyverse and statistics like t-tests and effect sizes.</p>
-<p>Written by djani.</p>
-
-
-</main>  
 </div>
- <!-- /main -->
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<p>Hi, I’m <strong>Dzhaner Emin</strong>, or <strong>djani</strong> for short. I’m an ecologist turned remote sensing specialist, originally from Bulgaria and now living in Dresden, Germany. For about ten years I have used satellite images and other spatial data to answer questions about forests, farmland and natural hazards. Most of that work I did in R.</p>
+<p>I also teach R to beginners at the Volkshochschule Dresden, the city’s adult education centre.</p>
+<section id="about-this-blog" class="level2">
+<h2 class="anchored" data-anchor-id="about-this-blog">About this blog</h2>
+<p><strong>Data Insights</strong> is a collection of topics and use cases inspired by my work and my studies. They range from programming and statistics to spatial data and remote sensing. Some posts explain a method or a tool, others work through a practical question with real data.</p>
+<p>I like to explain technical ideas by comparing them to something familiar, and to show each step along the way. You don’t need to read the posts in order, so start with whatever interests you.</p>
+</section>
+<section id="background" class="level2">
+<h2 class="anchored" data-anchor-id="background">Background</h2>
+<p><strong>Work</strong></p>
+<ul>
+<li>2020–2025: IABG, Dresden. Remote sensing analyst, then team lead for remote sensing from 2023</li>
+<li>2016–2019: Forschungszentrum Jülich. Research associate at the Institute of Bio- and Geosciences</li>
+<li>2016: EFTAS, Münster. Satellite image interpretation for agricultural subsidy checks</li>
+<li>2012–2013: Habitat and species mapping for Natura 2000 in Bulgaria, and conservation internships in Bulgaria and the UK</li>
+</ul>
+<p><strong>Education</strong></p>
+<ul>
+<li>2013–2015: M.Sc. in Geo-Information Science and Earth Observation for Environmental Modelling and Management, University of Twente (Netherlands) and Lund University (Sweden)</li>
+<li>2007–2011: B.Sc. in Ecology and Nature Conservation, University of Forestry, Sofia (Bulgaria)</li>
+</ul>
+<p><strong>Tools:</strong> R, Python, SQL, QGIS and ArcGIS</p>
+</section>
+<section id="find-me-online" class="level2">
+<h2 class="anchored" data-anchor-id="find-me-online">Find me online</h2>
+<p><a href="https://github.com/DjanerEmin">GitHub</a> · <a href="https://www.linkedin.com/in/djaneremin">LinkedIn</a></p>
+
+
+</section>
+
+</main> <!-- /main -->
 <script id="quarto-html-after-body" type="application/javascript">
   window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
     const isCodeAnnotation = (el) => {
       for (const clz of el.classList) {
         if (clz.startsWith('code-annotation-')) {                     
@@ -193,7 +244,7 @@ ul.task-list li input[type="checkbox"] {
     }
       var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
       var mailtoRegex = new RegExp(/^mailto:/);
-        var filterRegex = new RegExp('/' + window.location.host + '/');
+        var filterRegex = new RegExp("https:\/\/DjanerEmin\.github\.io\/data-insights\/");
       var isInternal = (href) => {
           return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
       }
