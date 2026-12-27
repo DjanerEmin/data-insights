@@ -1,24 +1,15 @@
 ---
-title: "About"
-description: "The person behind Data Insights."
+title: "About this blog"
+description: "Data Analysis with R"
 toc: false
 ---
 
-Hi, I'm **Dzhaner Emin**, or **djani** for short. I'm an ecologist turned remote sensing
-specialist, originally from Bulgaria and now living in Dresden, Germany. For about ten years I
-have used satellite images and other spatial data to answer questions about forests, farmland and
-natural hazards. Most of that work I did in R.
-
-I also teach R to beginners at the Volkshochschule Dresden, the city's adult education centre.
-
-## About this blog
+Hi, I'm **Dzhaner Emin**, or **djani** for short. I'm an ecologist and remote sensing
+specialist living in Dresden, Germany. I also teach R to beginners at the Volkshochschule Dresden.
 
 **Data Insights** is a collection of topics and use cases inspired by my work and my studies. They
-range from programming and statistics to spatial data and remote sensing. Some posts explain a
-method or a tool, others work through a practical question with real data.
-
-I like to explain technical ideas by comparing them to something familiar, and to show each step
-along the way. You don't need to read the posts in order, so start with whatever interests you.
+range from programming and statistics to spatial data and remote sensing.
+I like to explain technical ideas using real world examples.
 
 ## Background
 
@@ -36,7 +27,7 @@ along the way. You don't need to read the posts in order, so start with whatever
   Management, University of Twente (Netherlands) and Lund University (Sweden)
 - 2007–2011: B.Sc. in Ecology and Nature Conservation, University of Forestry, Sofia (Bulgaria)
 
-**Tools:** R, Python, SQL, QGIS and ArcGIS
+**Tools:** R, Python, SQL, QGIS, Claude, Ollama
 
 ## Find me online
 
