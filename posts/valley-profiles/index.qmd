@@ -1,0 +1,245 @@
+---
+title: "How Deep Is the Elbe Valley? Cutting a Landscape into Slices"
+author: "djani"
+date: "2026-12-27"
+description: "Cross sections along a river with sf and terra: drawing them automatically, reading the elevation and finding the edge of the valley."
+categories: [geohelpers, spatial data, sf, terra]
+---
+
+```{r}
+#| include: false
+knitr::opts_chunk$set(fig.retina = 2, fig.width = 7, fig.asp = 0.6, fig.align = "center")
+```
+
+South-east of Dresden, the Elbe has cut its way through a thick plate of sandstone. If you stand on the Bastei bridge, the river is almost 200 metres below you. But how deep is the valley in other places? And is it the same on both sides?
+
+If you want to know what is inside a cake, you cut it. We will do the same with the landscape: make a cut **across the river every 500 metres**, look at the slices, and let R find the edge of the valley in each of them.
+
+```{r}
+library(tidyverse)
+library(sf)
+library(terra)
+library(geohelpers)
+
+# one look for all figures
+ink    <- "#191919"
+blue   <- "#257de0"
+orange <- "#c9540a"
+relief <- colorRampPalette(c("#f7f7f5", "#d9d6cc", "#a8a08c", "#6b6353"))(100)
+```
+
+This post uses [geohelpers](https://djaneremin.github.io/geohelpers/), my R package with helper functions for raster, vector and time series analysis. The code is on [GitHub](https://github.com/DjanerEmin/geohelpers).
+
+## The data
+
+Two things are needed: the elevation (Copernicus DEM, 30 m) and the river as a line (OpenStreetMap).
+
+```{r}
+#| results: hide
+#| code-fold: true
+#| code-summary: "Show the download code"
+dir.create("data", showWarnings = FALSE)
+
+if (!file.exists("data/dem.tif")) {
+  rast(paste0("/vsicurl/https://copernicus-dem-30m.s3.amazonaws.com/",
+              "Copernicus_DSM_COG_10_N50_00_E014_00_DEM/Copernicus_DSM_COG_10_N50_00_E014_00_DEM.tif")) |>
+    crop(ext(14.0, 14.40, 50.85, 51.0), filename = "data/dem.tif")
+}
+if (!file.exists("data/elbe.osm")) {
+  query <- '[out:xml][timeout:60];way[waterway=river][name~"Elbe"](50.85,13.95,51.0,14.35);(._;>;);out;'
+  download.file(paste0("https://overpass-api.de/api/interpreter?data=", URLencode(query, reserved = TRUE)),
+                "data/elbe.osm", headers = c("User-Agent" = "R script"))
+}
+```
+
+Both have to be in a coordinate system that counts in **metres**. With degrees, "at a right angle" and "800 metres long" would not make sense. For this area it is UTM zone 33:
+
+```{r}
+dem <- project(rast("data/dem.tif"), "EPSG:32633", res = 30, method = "bilinear")
+names(dem) <- "elevation"
+
+river <-
+  read_sf("data/elbe.osm", layer = "lines") |>
+  st_transform(32633) |>
+  st_union() |>            # one river instead of several pieces
+  st_line_merge() |>
+  st_simplify(dTolerance = 100)
+```
+
+The last line is important. A river line has many small bends, and at each one the profile would point in a slightly different direction. With `st_simplify()` we keep only the large ones.
+
+## Step 1: Draw the cuts
+
+[`st_perpendicular()`](https://djaneremin.github.io/geohelpers/reference/st_perpendicular.html) walks along the line and draws a profile to each side, at a right angle. `d` is the length on each side, and `segmentize` makes sure that there is one at least every 500 metres:
+
+```{r}
+profiles <- st_perpendicular(river, d = 800, segmentize = 500)
+
+nrow(profiles)
+head(profiles, 2)
+```
+
+```{r}
+#| fig-asp: 0.55
+#| fig-alt: "Relief map of Saxon Switzerland with the winding Elbe in blue and many short orange lines crossing it at right angles."
+plot(dem, col = relief, axes = FALSE, main = "One cut every 500 metres", plg = list(title = "m"))
+plot(st_geometry(profiles), add = TRUE, col = orange, lwd = 1.2)
+plot(river, add = TRUE, col = blue, lwd = 3)
+```
+
+*Left* and *right* are seen in the direction of the line. In OpenStreetMap, rivers are drawn in the direction in which they flow, so these are the real left and right banks.
+
+## Step 2: Read the elevation
+
+Next, we walk along every profile and note the elevation every 30 metres. That is [`profile_extract()`](https://djaneremin.github.io/geohelpers/reference/profile_extract.html):
+
+```{r}
+heights <-
+  profile_extract(dem, profiles) |>
+  drop_na(elevation) |>
+  filter(max(distance) >= 780, .by = profile)   # drop cuts that leave the map
+
+head(heights, 3) |> knitr::kable(digits = 0)
+```
+
+```{r}
+#| include: false
+starts <-
+  heights |>
+  filter(distance == 0, side == "left") |>
+  arrange(vertex) |>
+  mutate(km = cumsum(c(0, sqrt(diff(x)^2 + diff(y)^2))) / 1000)
+n_cuts <- n_distinct(heights$profile)
+```
+
+Now the landscape is a table: `r n_cuts` profiles, one row per step. No more maps needed.
+
+## Step 3: Find the edge
+
+Where does the valley end? For your eyes, this is easy: where the steep slope suddenly becomes flat. For a computer we have to say it in numbers.
+
+Think of riding a bicycle up the slope and over the edge. At the top there is one point where the path **bends the most**. In mathematics this is the curvature, the second derivative. [`profile_break()`](https://djaneremin.github.io/geohelpers/reference/profile_break.html) first smooths the profile, so that a single rock does not confuse it, and then looks for the strongest bend:
+
+-   `"convex"`: bending downwards, the **top** edge
+-   `"concave"`: bending upwards, the **foot** of the slope
+
+Once we have the edge, [`profile_slope()`](https://djaneremin.github.io/geohelpers/reference/profile_slope.html) gives us the average slope from the river up to it, in percent:
+
+```{r}
+edges <-
+  heights |>
+  summarise(
+    river = min(elevation[distance <= 150]),
+    top   = profile_break(elevation, distance),
+    foot  = profile_break(elevation, distance, type = "concave"),
+    rim   = approx(distance, elevation, top)$y,
+    slope = if (isTRUE(top > 0)) profile_slope(elevation, distance, to = top) else NA,
+    .by   = c(profile, vertex, side)
+  ) |>
+  filter(top > 0) |>       # no edge found
+  mutate(depth = rim - river)
+```
+
+Let's look at four of them to see if this makes sense:
+
+```{r}
+#| fig-asp: 0.65
+#| classes: preview-image
+#| fig-alt: "Four cross sections from the river up to the edge of the valley. Blue dots mark the foot of the slope, orange dots mark the top edge."
+pick <- edges |> arrange(desc(depth)) |> slice(c(1, 10, 40, 80)) |> pull(profile)
+
+points <-
+  edges |>
+  filter(profile %in% pick) |>
+  pivot_longer(c(foot, top), names_to = "edge", values_to = "distance") |>
+  mutate(elevation = map2_dbl(profile, distance, \(p, d) {
+    one <- filter(heights, profile == p)
+    approx(one$distance, one$elevation, d)$y
+  }))
+
+heights |>
+  filter(profile %in% pick) |>
+  ggplot(aes(distance, elevation)) +
+  geom_line(color = ink, linewidth = 0.8) +
+  geom_point(data = points, aes(color = edge), size = 3) +
+  facet_wrap(~factor(profile, pick, paste("Profile", pick))) +
+  scale_color_manual(values = c(foot = blue, top = orange)) +
+  labs(x = "Distance from the river (m)", y = "Elevation (m)", color = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank(), legend.position = "top")
+```
+
+## The answer
+
+```{r}
+edges |>
+  summarise(cuts         = n(),
+            median_depth = median(depth),
+            deepest      = max(depth),
+            median_slope = median(slope),
+            .by = side) |>
+  knitr::kable(digits = 0, col.names = c("Side", "Profiles", "Median depth (m)", "Deepest (m)", "Median slope (%)"))
+```
+
+Half of all cuts are deeper than about `r round(median(edges$depth))` metres. But the average hides the best part. So let's travel down the river and draw the height of both edges:
+
+```{r}
+#| include: false
+sights <- tibble(name = c("Königstein", "Bastei"),
+                 lon = c(14.0566, 14.0720), lat = c(50.9190, 50.9617)) |>
+  st_as_sf(coords = c("lon", "lat"), crs = 4326) |>
+  st_transform(32633)
+near <- st_nearest_feature(sights, st_as_sf(starts, coords = c("x", "y"), crs = 32633))
+sights$km <- starts$km[near]
+```
+
+```{r}
+#| fig-asp: 0.55
+#| fig-alt: "Line chart along the river. Both edges are mostly 80 to 130 metres above the water, with a high peak on the left side at Königstein and one on the right side at the Bastei."
+along <- left_join(edges, select(starts, vertex, km), by = "vertex")
+
+ggplot(along, aes(km, depth, color = side)) +
+  geom_vline(data = sights, aes(xintercept = km), color = "grey70", linetype = "dashed") +
+  geom_text(data = sights, aes(km, Inf, label = name), color = ink, size = 3.5,
+            vjust = 1.4, hjust = -0.08) +
+  geom_line(linewidth = 0.9) +
+  scale_color_manual(values = c(left = blue, right = orange)) +
+  scale_y_continuous(limits = c(0, NA)) +
+  labs(x = "Kilometres along the river", y = "Edge above the river (m)", color = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank(), legend.position = "top")
+```
+
+```{r}
+#| include: false
+at_sight <- function(place, bank) {
+  k <- sights$km[sights$name == place]
+  along |> filter(side == bank, abs(km - k) < 1) |> pull(depth) |> max() |> round()
+}
+```
+
+The chart finds the famous places on its own. Near the Bastei, the edge on the right bank jumps up to `r at_sight("Bastei", "right")` metres, just as you remember it from the bridge. And the highest point on the left side, `r at_sight("Königstein", "left")` metres above the water, is where the fortress of Königstein stands. No wonder that nobody ever conquered it.
+
+## Be careful with the edges
+
+An automatic result is only as good as the question. Here the question was "where is the strongest bend within 800 metres?", and this is not always the edge of the valley:
+
+-   **There can be several edges.** Saxon Switzerland has table mountains on top of the plateau. If the profile reaches one of them, its cliff can bend more than the valley itself. With cuts of 1,200 metres, this happens several times. A shorter `d` helps.
+-   **The pixels are 30 metres wide.** A vertical wall of sandstone becomes a steep ramp. For real cliffs you need a better elevation model, for example the 1 m data from the state of Saxony.
+-   **Trees count as ground.** The Copernicus model shows the surface, including forests.
+-   **`df` controls the smoothing.** A higher value in `profile_break()` follows the profile more closely, but also every bump.
+
+So always draw some of the profiles, like we did above. It takes a minute and tells you more than any statistic.
+
+The same recipe works for many other things: dams and river banks, road embankments, coastlines, or the temperature on both sides of a street. All you need is a line and a raster.
+
+## Summary
+
+| Function             | What it does                                             |
+|:---------------------|:---------------------------------------------------------|
+| [`st_perpendicular()`](https://djaneremin.github.io/geohelpers/reference/st_perpendicular.html) | draw profiles at a right angle to a line                 |
+| [`profile_extract()`](https://djaneremin.github.io/geohelpers/reference/profile_extract.html)  | read raster values along the profiles, as a table        |
+| [`profile_break()`](https://djaneremin.github.io/geohelpers/reference/profile_break.html)    | find the top edge or the foot of a slope                 |
+| [`profile_slope()`](https://djaneremin.github.io/geohelpers/reference/profile_slope.html)    | average slope from the start up to a distance            |
+
+*Data: Copernicus DEM GLO-30 (© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA); river © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.*

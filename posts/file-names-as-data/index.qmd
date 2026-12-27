@@ -1,0 +1,264 @@
+---
+title: "Your File Names Are a Database"
+author: "djani"
+date: "2026-12-27"
+description: "Five hundred satellite images and not a single one opened: finding, sorting and naming files in R with the path functions of geohelpers."
+categories: [geohelpers, data wrangling, remote sensing]
+---
+
+```{r}
+#| include: false
+knitr::opts_chunk$set(fig.retina = 2, fig.width = 7, fig.asp = 0.45, fig.align = "center")
+```
+
+You open a folder and there they are: hundreds of files with names like this one.
+
+```
+S2A_MSIL2A_20250102T101421_N0511_R022_T33UVS_20250102T120757.tif
+```
+
+At first sight, it looks like somebody fell asleep on the keyboard. But look again. It works like the label on a parcel:
+
+| Part | Meaning |
+|:-----|:--------|
+| `S2A` | the satellite: Sentinel-2**A** |
+| `MSIL2A` | the instrument and the processing level |
+| `20250102T101421` | **when** it was taken: 2 January 2025, 10:14 UTC |
+| `N0511` | version of the processing software |
+| `R022` | the orbit, the path of the satellite over the ground |
+| `T33UVS` | **where**: the tile (more about tiles [here](../sentinel-2-tiles/index.qmd)) |
+| `20250102T120757` | when the file was made |
+
+So before you open a single image, you already know a lot about it. In this post we answer real questions with nothing but file names.
+
+```{r}
+library(tidyverse)
+library(geohelpers)
+```
+
+This post uses [geohelpers](https://djaneremin.github.io/geohelpers/), my R package with helper functions for raster, vector and time series analysis. The code is on [GitHub](https://github.com/DjanerEmin/geohelpers).
+
+Almost all functions in this post start with `path_`, so you only have to type `path_` and look at the suggestions.
+
+## Build a playground
+
+Downloading 500 satellite images would take a lot of time and disk space. But we only need the names! So we take [a list](products.txt) of all images from 2025 for two tiles near Dresden, and create **empty files** with these names:
+
+```{r}
+products <- read_lines("products.txt")
+
+folder  <- fs::file_temp("satellite")
+tiles   <- path_create(c("T33UUS", "T33UVS"), folder)
+in_tile <- fs::path(folder, path_tile(products), products)
+
+fs::file_create(in_tile)
+fs::file_create(fs::path(folder, "readme.txt"))
+```
+
+[`path_create()`](https://djaneremin.github.io/geohelpers/reference/path_create.html) makes the folders and gives back their paths, so you can go on working with them. If the folders are already there, nothing happens. [`path_tile()`](https://djaneremin.github.io/geohelpers/reference/path_tile.html) reads the name of the tile from each file name, so every file ends up in the right folder.
+
+This is also a good trick for testing. Try your script on empty files first, and only then on 2 terabytes of real ones.
+
+## Find the files
+
+[`path_tifs()`](https://djaneremin.github.io/geohelpers/reference/path_find.html) searches in all subfolders and returns only the GeoTIFFs. The `readme.txt` stays outside:
+
+```{r}
+files <- path_tifs(folder)
+length(files)
+```
+
+## From names to a table
+
+Now we take the names apart. [`path_date()`](https://djaneremin.github.io/geohelpers/reference/path_date.html) and `path_tile()` find the date and the tile, no matter where they are in the name. For everything else there is [`path_extract()`](https://djaneremin.github.io/geohelpers/reference/path_extract.html), which takes the part at a certain position:
+
+```{r}
+images <- tibble(
+  file      = as.character(files),
+  satellite = path_extract(files, pos = 1),
+  tile      = path_tile(files),
+  orbit     = path_extract(files, pos = 5),
+  date      = path_date(files)
+)
+
+images |>
+  select(-file) |>
+  slice_head(n = 4) |>
+  knitr::kable()
+```
+
+`path_date()` is not only made for satellites. It understands the most common ways to write a date, and gives `NA` if there is none:
+
+```{r}
+path_date(c("ndvi_2025-01-31.tif", "20250131_drone.jpg", "Report 2025_01_31.docx", "dem.tif"))
+```
+
+From here on it is a normal data frame, and we can start asking questions.
+
+## Question 1: How often does the satellite pass?
+
+```{r}
+images |>
+  distinct(tile, date) |>
+  arrange(date) |>
+  summarise(days = n(),
+            typical_gap = as.numeric(median(diff(date))),
+            longest_gap = as.numeric(max(diff(date))),
+            .by = tile) |>
+  knitr::kable(col.names = c("Tile", "Days with images", "Typical gap (days)", "Longest gap (days)"))
+```
+
+The two tiles are neighbours, but one of them gets a lot more images. Why? The table has the answer:
+
+```{r}
+images |>
+  distinct(tile, orbit, date) |>
+  count(tile, orbit) |>
+  knitr::kable(col.names = c("Tile", "Orbit", "Days"))
+```
+
+The satellites fly along fixed paths, and the paths overlap. Tile `T33UUS` is seen from two orbits, but `T33UVS` from **three**. If you can choose your study area, this is worth knowing: more passes mean more chances of a clear sky. (An orbit may only cover a part of the tile, so not every image shows your area.)
+
+```{r}
+#| classes: preview-image
+#| fig-alt: "Calendar of 2025 with one row per month and a dot for every day with an image. Tile T33UVS has more dots than T33UUS, because it is seen from a third orbit."
+images |>
+  distinct(tile, orbit, date) |>
+  mutate(month = fct_rev(month(date, label = TRUE, locale = "C")), day = mday(date)) |>
+  ggplot(aes(day, month, color = orbit)) +
+  geom_point(size = 2) +
+  facet_wrap(~tile) +
+  scale_color_manual(values = c(R022 = "#257de0", R065 = "#c9540a", R122 = "#7a7a7a")) +
+  scale_x_continuous(breaks = c(1, 10, 20, 30)) +
+  labs(x = "Day of the month", y = NULL, color = "Orbit") +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank(), legend.position = "top")
+```
+
+## Question 2: Do I have anything twice?
+
+A satellite can only photograph a tile once at any given moment. So what does it mean if the same tile and the same time appear twice? `path_date()` can also read the time:
+
+```{r}
+twice <-
+  images |>
+  mutate(time = path_date(file, datetime = TRUE)) |>
+  filter(n() > 1, .by = c(tile, time))
+
+nrow(twice) / 2
+```
+
+```{r}
+#| echo: false
+twice |> arrange(tile, time) |> slice_head(n = 2) |> pull(file) |> fs::path_file()
+```
+
+There are `r nrow(twice) / 2` such pairs, and only the last part of the name is different: the moment when the file was made.
+
+Before you delete one of them: they are **not** copies! I looked up the two images above. One of them shows only the north of the tile, the other one only the south. The image was delivered in two parts. If you keep just one file per day, you lose half of it without any warning. The names cannot tell you *what* is different, but they tell you exactly where to look.
+
+## Question 3: Which images do I need?
+
+Let's say we only want the summer images of one tile. [`path_s2()`](https://djaneremin.github.io/geohelpers/reference/path_s2.html) finds them directly in the folder, sorted by date:
+
+```{r}
+summer <- path_s2(folder, tile = "33UVS", from = "2025-06-01", to = "2025-08-31")
+
+length(summer)
+fs::path_file(summer[1:2])
+```
+
+## Question 4: Which image is closest to my field trip?
+
+This is a classic. You were outside on certain days to look at the plants, and now you need the image that fits best. [`closest_date()`](https://djaneremin.github.io/geohelpers/reference/closest_date.html) takes all the dates you have, and gives you the one that is closest to each date you want:
+
+```{r}
+field_trips <- as.Date(c("2025-05-12", "2025-07-05", "2025-09-20"))
+
+tibble(
+  field_trip = field_trips,
+  image      = closest_date(path_date(path_s2(folder, tile = "33UVS")), to = field_trips),
+  days_apart = as.integer(abs(image - field_trip))
+) |>
+  knitr::kable(col.names = c("Field trip", "Closest image", "Days apart"))
+```
+
+(Whether there were clouds on that day is one of the few things that the name does not tell you.)
+
+## Question 5: What do I call my results?
+
+Now we want to calculate the vegetation index NDVI for every image. What should the new files be called? Please not `result.tif`, `result2.tif` and `result2_final.tif`.
+
+The best name is the old name plus one new part. Then you will still know in three years where it comes from. [`path_insert()`](https://djaneremin.github.io/geohelpers/reference/path_insert.html) adds the new part at the end of the name, but before the `.tif`:
+
+```{r}
+fs::path_file(summer[1]) |> path_insert("ndvi")
+```
+
+If you want to change more, [`path_decompose()`](https://djaneremin.github.io/geohelpers/reference/path_decompose.html) takes the path apart. You get a table with the folder, the name and the extension, and you can edit it like any other table. [`path_compose()`](https://djaneremin.github.io/geohelpers/reference/path_decompose.html) puts the pieces back together:
+
+```{r}
+parts <- path_decompose(summer)
+
+parts$dir  <- "results/ndvi"
+parts$name <- str_c(path_tile(summer), path_date(summer), "ndvi", sep = "_")
+
+short <- path_compose(parts)
+short[1:3]
+```
+
+Short, clear, and `path_date()` can still read it. But look closely: the second and the third name are the same! On that day, two satellites came by. So before you save anything, always count:
+
+```{r}
+c(images = length(short), names = n_distinct(short))
+```
+
+`r length(short)` images, but only `r n_distinct(short)` different names. The others would have been overwritten, one after the other, without an error message. That is why I prefer the first way: keep the old name and add something to it. It is long, but it cannot collide.
+
+## Question 6: What is left to do?
+
+Imagine that your script stopped in the middle of the night. Which images are still missing? Because the names follow a rule, we do not need a list. We compare what *should* exist with what *does* exist:
+
+```{r}
+#| results: hide
+# let's pretend that the first 10 images are done
+done <- path_insert(summer[1:10], "ndvi")
+fs::file_create(done)
+```
+
+```{r}
+expected <- path_insert(summer, "ndvi")
+to_do    <- summer[!fs::file_exists(expected)]
+
+length(to_do)
+```
+
+Put this at the beginning of your loop, and you can stop and restart your script whenever you want.
+
+```{r}
+#| include: false
+fs::dir_delete(folder)
+```
+
+## Three rules for good file names
+
+You cannot change what the space agency does, but your own files are up to you:
+
+1.  **Same order, same separator.** `tile_date_index.tif`, always. Then every name is a row in a table.
+2.  **Dates as year-month-day.** `2025-07-01` sorts correctly on its own. `1.7.25` does not.
+3.  **No information only in the folder.** Files get copied and moved. What is in the name stays with the file.
+
+## Summary
+
+| Function             | What it does                                           |
+|:---------------------|:-------------------------------------------------------|
+| [`path_create()`](https://djaneremin.github.io/geohelpers/reference/path_create.html)      | create folders and return their paths                  |
+| [`path_tifs()`](https://djaneremin.github.io/geohelpers/reference/path_find.html)        | find all GeoTIFFs, also in subfolders                  |
+| [`path_s2()`](https://djaneremin.github.io/geohelpers/reference/path_s2.html)          | find Sentinel-2 images by tile and date                |
+| [`path_date()`](https://djaneremin.github.io/geohelpers/reference/path_date.html), [`path_tile()`](https://djaneremin.github.io/geohelpers/reference/path_tile.html) | read the date or the tile from the name        |
+| [`path_extract()`](https://djaneremin.github.io/geohelpers/reference/path_extract.html)     | get any other part of the name                         |
+| [`closest_date()`](https://djaneremin.github.io/geohelpers/reference/closest_date.html)     | find the date that is closest to another one           |
+| [`path_insert()`](https://djaneremin.github.io/geohelpers/reference/path_insert.html)      | add a part to the name                                 |
+| [`path_decompose()`](https://djaneremin.github.io/geohelpers/reference/path_decompose.html), [`path_compose()`](https://djaneremin.github.io/geohelpers/reference/path_decompose.html) | take a path apart and put it together  |
+
+*Data: product names of the Copernicus Sentinel-2 mission, 2025.*

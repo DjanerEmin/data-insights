@@ -1,0 +1,329 @@
+---
+title: "When Did the Forest Die? Seven Years of Satellite Images from the Harz"
+author: "djani"
+date: "2026-12-27"
+description: "Drought and bark beetles have killed most of the spruce forest in parts of the Harz mountains. With 50 satellite images and a model of a normal year, we find out where and when."
+categories: [geohelpers, spatial data, terra, remote sensing, time series]
+---
+
+```{r}
+#| include: false
+knitr::opts_chunk$set(fig.retina = 2, fig.width = 7, fig.asp = 0.5, fig.align = "center")
+```
+
+If you have been to the Brocken in the last few years, you know the picture: grey trunks as far as you can see. The very dry years from 2018 on weakened the spruces, and the bark beetle did the rest.
+
+But *when* did it happen? In one summer, or slowly over the years? You cannot go back in time and look. The satellite can: Sentinel-2 has passed over the Harz every few days since 2015.
+
+To see a loss in a time series, you need to know what would have been **normal**. That is the main idea of this post.
+
+```{r}
+library(tidyverse)
+library(terra)
+library(sf)
+library(geohelpers)
+
+# one look for all maps
+ink    <- "#191919"
+blue   <- "#257de0"
+orange <- "#c9540a"
+loss_gain <- colorRampPalette(c("#8a1a1b", "#dc3c3d", "#efefef", "#257de0", "#0e3d7e"))(100)
+```
+
+This post uses [geohelpers](https://djaneremin.github.io/geohelpers/), my R package with helper functions for raster, vector and time series analysis. The code is on [GitHub](https://github.com/DjanerEmin/geohelpers).
+
+## Fifty images
+
+Our area is 9 × 7 km large and lies around the village of Schierke, below the Brocken. I selected `r length(readLines("scenes.txt"))` images from April to October, 2018 to 2024, in which most of the area is free of clouds. Their names are in the small file [scenes.txt](scenes.txt).
+
+```{r}
+#| results: hide
+#| code-fold: true
+#| code-summary: "Show the download code (this takes a few minutes)"
+dir.create("data", showWarnings = FALSE)
+area <- ext(608000, 617000, 5735000, 5742000)
+
+for (scene in read_lines("scenes.txt")) {
+  file <- paste0("data/", scene, ".tif")
+  if (file.exists(file)) next
+  date <- path_date(scene)
+  url  <- paste0("/vsicurl/https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/U/PC/",
+                 year(date), "/", month(date), "/", scene, "/")
+  red  <- rast(paste0(url, "B04.tif")) |> crop(area) |> aggregate(2)
+  nir  <- rast(paste0(url, "B8A.tif")) |> crop(area)
+  scl  <- rast(paste0(url, "SCL.tif")) |> crop(area)    # what is in the pixel?
+  writeRaster(c(red, nir, scl), file, datatype = "INT2U")
+}
+```
+
+From each image we need the vegetation index **NDVI**: close to 1 for healthy plants, and much lower for dead wood and bare soil. The third layer, `scl`, was made by the space agency and tells us what is in each pixel. We keep only number 4 (vegetation) and 5 (no vegetation), so clouds, shadows and snow become `NA`.
+
+[`path_tifs()`](https://djaneremin.github.io/geohelpers/reference/path_find.html) finds all the GeoTIFFs in the folder, and [`path_date()`](https://djaneremin.github.io/geohelpers/reference/path_date.html) reads the date from each file name, so we can sort them:
+
+```{r}
+files <- path_tifs("data")
+files <- files[order(path_date(files))]
+dates <- path_date(files)
+
+read_ndvi <- function(file) {
+  image <- rast(file)
+  names(image) <- c("red", "nir", "scl")
+  ndvi <- (image$nir - image$red) / (image$nir + image$red)
+  mask(ndvi, image$scl %in% 4:5, maskvalues = FALSE)
+}
+
+ndvi <- rast(map(files, read_ndvi))
+names(ndvi) <- dates
+ndvi
+```
+
+This is a **stack**: `r nlyr(ndvi)` maps on top of each other. If you push a needle through it at one place, you get the history of that place.
+
+## Three places
+
+Let's do that at three places that were dense, dark forest in 2018. [`st_square()`](https://djaneremin.github.io/geohelpers/reference/st_square.html) draws a square around a point, here 120 × 120 m:
+
+```{r}
+places <-
+  tibble(place = c("A", "B", "C"),
+         x = c(609570, 615030, 608930),
+         y = c(5741350, 5738190, 5739770)) |>
+  st_as_sf(coords = c("x", "y"), crs = 32632)
+
+# one square for each point
+squares <- map(1:3, \(i) st_square(places[i, ], radius = 60)) |> reduce(c)
+places  <- st_set_geometry(places, squares)
+
+series <-
+  terra::extract(ndvi, vect(places), fun = mean, na.rm = TRUE, ID = FALSE) |>
+  as.matrix() |>
+  t() |>
+  as.data.frame() |>
+  set_names(places$place) |>
+  mutate(date = dates) |>
+  pivot_longer(-date, names_to = "place", values_to = "ndvi") |>
+  drop_na()
+```
+
+```{r}
+#| label: fig-places
+#| fig-asp: 0.52
+#| fig-alt: "NDVI of three forest places from 2018 to 2024. Place A stays above 0.75 all the time. Place B falls from 0.8 to 0.35 in summer 2019. Place C follows about one year later. Both rise to about 0.5 until 2024."
+#| fig-cap: "The history of three places"
+place_colors <- c(A = blue, B = orange, C = "#7a7a7a")
+
+ggplot(series, aes(date, ndvi, color = place)) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 1.6) +
+  scale_color_manual(values = place_colors) +
+  scale_y_continuous(limits = c(0, 1)) +
+  labs(x = NULL, y = "NDVI", color = "Place") +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank(), legend.position = "top")
+```
+
+You do not need any statistics to see it. Place **A** is still a green forest. Place **B** died within a few weeks in the summer of 2019. Place **C** looked healthy for another year, and then it went the same way.
+
+Three places are easy. But our area has `r format(ncell(ndvi), big.mark = ",")` pixels, and nobody wants to look at that many curves.
+
+## What is normal?
+
+NDVI goes up and down with the seasons, and this has nothing to do with dying. So we first describe a normal year with a smooth wave, and then we look at the **difference** from it.
+
+[`fit_harmonic()`](https://djaneremin.github.io/geohelpers/reference/fit_harmonic.html) finds the yearly wave that fits best to a series. We only show it the first year, until April 2019. [`predict_harmonic()`](https://djaneremin.github.io/geohelpers/reference/fit_harmonic.html) then continues the wave, and tells us which value to expect on any other date:
+
+```{r}
+normal <- dates < "2019-05-01"
+
+b        <- filter(series, place == "B")
+fit      <- with(filter(b, date < "2019-05-01"), fit_harmonic(ndvi, date))
+b$normal <- predict_harmonic(fit, b$date)
+```
+
+```{r}
+#| label: fig-normal
+#| fig-asp: 0.45
+#| fig-alt: "NDVI at place B with the expected curve of a normal year. Observed and expected values agree until June 2019, then the observed ones drop far below."
+#| fig-cap: "Place B: what we expected, and what happened"
+ggplot(b, aes(date)) +
+  geom_ribbon(aes(ymin = pmin(ndvi, normal), ymax = normal), fill = orange, alpha = 0.15) +
+  geom_line(aes(y = normal, color = "expected"), linewidth = 0.8) +
+  geom_line(aes(y = ndvi, color = "observed"), linewidth = 0.8) +
+  geom_point(aes(y = ndvi, color = "observed"), size = 1.6) +
+  scale_color_manual(values = c(expected = blue, observed = orange)) +
+  scale_y_continuous(limits = c(0, 1)) +
+  labs(x = NULL, y = "NDVI", color = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank(), legend.position = "top")
+```
+
+The spruce is an evergreen tree, so its wave is almost flat. For a beech forest or a meadow it would be much higher.
+
+Now the same for every pixel. [`r_harmonic()`](https://djaneremin.github.io/geohelpers/reference/r_harmonic.html) fits the waves, and [`r_harmonic_predict()`](https://djaneremin.github.io/geohelpers/reference/r_harmonic.html) calculates what each image *should* look like:
+
+```{r}
+model     <- r_harmonic(ndvi[[normal]], dates[normal])
+expected  <- r_harmonic_predict(model, dates)
+deviation <- ndvi - expected
+```
+
+```{r}
+#| label: fig-years
+#| fig-asp: 0.7
+#| classes: preview-image
+#| fig-alt: "Four maps of the deviation from the normal NDVI in the summers of 2019, 2020, 2022 and 2024. The red areas grow from 2019 to 2022 and are a bit paler in 2024."
+#| fig-cap: "Difference from a normal summer (June to October). Red: less green than expected"
+summer <- function(y) {
+  median(deviation[[year(dates) == y & month(dates) >= 6]], na.rm = TRUE)
+}
+
+par(mfrow = c(2, 2))
+for (y in c(2019, 2020, 2022, 2024)) {
+  plot(summer(y), col = loss_gain, range = c(-0.6, 0.6), fill_range = TRUE,
+       axes = FALSE, mar = c(0.5, 0.5, 2, 4), main = y)
+}
+```
+
+In 2019 it starts with some spots. One year later, whole mountainsides are red.
+
+## When did it happen?
+
+For a map of the *when*, we need a rule. One low value is not enough, because it could be a cloud that nobody noticed. So let's say: a pixel is lost if it is at least 0.2 below normal **three times in a row**. The first of the three is our date.
+
+```{r}
+loss_date <- function(x, limit = -0.2) {
+  seen <- which(!is.na(x))
+  low  <- x[seen] < limit
+  n    <- length(low)
+  if (n < 3) return(NA)
+  start <- which(low[1:(n - 2)] & low[2:(n - 1)] & low[3:n])
+  if (length(start) == 0) NA else as.numeric(dates[seen[start[1]]])
+}
+
+lost      <- app(deviation, loss_date)
+lost_year <- app(lost, \(x) year(as.Date(x)))
+```
+
+```{r}
+#| label: fig-when
+#| fig-width: 6.5
+#| fig-asp: 0.68
+#| fig-alt: "Map of the year in which each pixel was lost, from dark red for 2019 to light blue for 2022 and later. The three places A, B and C are marked."
+#| fig-cap: "The year of the loss"
+grouped <- ifel(lost_year > 2022, 2022, lost_year)
+
+plot(grouped, type = "classes", levels = c("2019", "2020", "2021", "2022 or later"),
+     col = c("#8a1a1b", "#e0672f", "#f2b45a", "#84b9f3"), axes = FALSE, mar = c(1, 1, 1, 8))
+plot(st_geometry(places), add = TRUE, border = ink, lwd = 2)
+text(st_coordinates(st_centroid(st_geometry(places))), labels = places$place, pos = 4, font = 2, col = ink)
+```
+
+```{r}
+years <-
+  freq(lost_year) |>
+  mutate(share = 100 * count / ncell(lost_year)) |>
+  select(year = value, share)
+
+knitr::kable(years, digits = 1, col.names = c("Year", "Share of the area (%)"))
+```
+
+```{r}
+#| include: false
+total <- sum(years$share)
+worst <- years$year[which.max(years$share)]
+```
+
+`r round(total)`% of the whole area was lost, and **`r worst`** was the worst year. The meadows, villages and beech forests are part of the area too, so the share of the *spruce* forest is even higher.
+
+## Can we trust this?
+
+There are two weak points, so let's test them.
+
+**The limit of 0.2** was my decision. What if we take another one?
+
+```{r}
+share_lost <- function(x, limit) 100 * global(!is.na(app(x, loss_date, limit = limit)), "mean")[[1]]
+
+limits <- map_dbl(c(-0.15, -0.2, -0.25), \(limit) share_lost(deviation, limit))
+round(limits)
+```
+
+**The "normal" year** is only one year. That is short, and 2018 was already very dry. So here is a second way that needs no model at all: [`r_anomaly()`](https://djaneremin.github.io/geohelpers/reference/r_anomaly.html) compares every pixel with a **healthy place on the same day**. If the whole forest is a bit less green on that day, this disappears by itself. Our healthy place is A:
+
+```{r}
+healthy <- r_anomaly(ndvi, aoi = places[1, ])
+healthy <- healthy - mean(healthy[[normal]], na.rm = TRUE)    # start at 0
+
+lost_2 <- app(healthy, loss_date)
+agree  <- global(is.na(lost) == is.na(lost_2), "mean")[[1]]
+
+c(model = share_lost(deviation, -0.2), healthy_place = share_lost(healthy, -0.2)) |> round()
+```
+
+```{r}
+#| include: false
+year_2 <- app(lost_2, \(x) year(as.Date(x)))
+early  <- function(x) 100 * global(x == 2019, "sum", na.rm = TRUE)[[1]] / ncell(x)
+```
+
+Both ways agree about *whether* a pixel was lost for `r round(100 * agree)`% of the area. About the *year*, they agree less: with the model, `r round(early(lost_year))`% of the area was lost in 2019, with the healthy place only `r round(early(year_2))`%. So "about a third or a bit more, and 2020 was the worst year" is a safe statement. "Exactly `r round(total, 1)`%" is not.
+
+## Fast or slow?
+
+At place B, everything was over within weeks. Was it like that everywhere? [`fit_breakpoints()`](https://djaneremin.github.io/geohelpers/reference/fit_breakpoints.html) draws a line with bends through the points and tells you *where* it bends. With two bends, we get the beginning and the end of the decline. We stop at the end of 2021, so that the recovery does not confuse it:
+
+```{r}
+bends <- function(name) {
+  set.seed(1)    # the search starts at random places
+  one <- filter(series, place == name, date < "2022-01-01")
+  fit_breakpoints(one$ndvi, one$date, n = 2)
+}
+
+decline <-
+  map(c(B = "B", C = "C"), bends) |>
+  list_rbind(names_to = "place") |>
+  mutate(what = rep(c("beginning", "end"), 2))
+
+decline |>
+  select(-value) |>
+  pivot_wider(names_from = what, values_from = date) |>
+  knitr::kable()
+```
+
+```{r}
+#| include: false
+b_low <- filter(series, place == "B", date >= "2019-06-01", date < "2019-10-01")
+```
+
+Compare this with the curve of place B. The last good image is from 26 June 2019, and on 25 August it was already over. The line with bends spreads this over half a year. That is not a bug: the function connects its lines, so it can only draw a **slope**, never a **cliff**.
+
+So choose the tool that fits the question. For a slow decline, bends are great. For a sudden loss, the simple rule with "three times in a row" is better. (If you want the bends for a whole map, there is [`r_breakpoints()`](https://djaneremin.github.io/geohelpers/reference/fit_breakpoints.html). It is slow, so start with a small area.)
+
+## Is the forest coming back?
+
+```{r}
+now <- function(years) {
+  median(ndvi[[year(dates) %in% years & month(dates) >= 6]], na.rm = TRUE) |>
+    mask(lost) |>
+    global("mean", na.rm = TRUE) |>
+    pull(1)
+}
+
+recovery <- c("2021 and 2022" = now(2021:2022), "2024" = now(2024))
+round(recovery, 2)
+```
+
+In the lost areas, the summer NDVI went up from `r round(recovery[1], 2)` to `r round(recovery[2], 2)`. It is getting greener. But NDVI does not know *what* is green: it can be grass, willowherb or a young rowan just as well as a tree. The old forest had more than 0.8. For the rest of the answer, you have to go there and look.
+
+## Summary
+
+| Function                               | What it does                                      |
+|:---------------------------------------|:--------------------------------------------------|
+| [`path_tifs()`](https://djaneremin.github.io/geohelpers/reference/path_find.html), [`path_date()`](https://djaneremin.github.io/geohelpers/reference/path_date.html)           | find the images and their dates                   |
+| [`st_square()`](https://djaneremin.github.io/geohelpers/reference/st_square.html)                          | draw a square around a point                      |
+| [`fit_harmonic()`](https://djaneremin.github.io/geohelpers/reference/fit_harmonic.html), [`predict_harmonic()`](https://djaneremin.github.io/geohelpers/reference/fit_harmonic.html) | describe a normal year for one series             |
+| [`r_harmonic()`](https://djaneremin.github.io/geohelpers/reference/r_harmonic.html), [`r_harmonic_predict()`](https://djaneremin.github.io/geohelpers/reference/r_harmonic.html) | the same for every pixel                          |
+| [`r_anomaly()`](https://djaneremin.github.io/geohelpers/reference/r_anomaly.html)                          | compare with a reference area on the same day     |
+| [`fit_breakpoints()`](https://djaneremin.github.io/geohelpers/reference/fit_breakpoints.html)                    | find the bends in a series                        |
+
+*Data: contains modified Copernicus Sentinel data 2018–2024, from the [Sentinel-2 archive on AWS](https://registry.opendata.aws/sentinel-2-l2a-cogs/).*

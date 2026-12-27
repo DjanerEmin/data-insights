@@ -1,0 +1,289 @@
+---
+title: "Watching a Factory Grow: Change Detection with Three Dates"
+author: "djani"
+date: "2026-12-27"
+description: "What changed, how much and in which direction? Change vectors with Sentinel-2 at the Tesla factory near Berlin, and why a third image is worth it."
+categories: [geohelpers, spatial data, terra, remote sensing]
+---
+
+```{r}
+#| include: false
+knitr::opts_chunk$set(fig.retina = 2, fig.width = 7, fig.asp = 0.5, fig.align = "center")
+```
+
+In 2019 there was a pine forest next to the motorway in Grünheide, south-east of Berlin. Two years later, a car factory was being built there. In between, a large part of the forest was cut down, in several steps.
+
+From space you can watch this happen. It is also a perfect example for a question that sounds simple: **what has changed between two images?** The simple answer is to subtract one from the other. The better answer also tells you *what kind* of change it was. And the best answer needs a third image.
+
+```{r}
+library(tidyverse)
+library(terra)
+library(sf)
+library(geohelpers)
+
+# one look for all maps
+ink    <- "#191919"
+blue   <- "#257de0"
+orange <- "#c9540a"
+blues  <- colorRampPalette(c("#ffffff", "#cce3fd", "#84b9f3", "#257de0", "#0e3d7e"))(100)
+```
+
+This post uses [geohelpers](https://djaneremin.github.io/geohelpers/), my R package with helper functions for raster, vector and time series analysis. The code is on [GitHub](https://github.com/DjanerEmin/geohelpers).
+
+## Three images
+
+We need only two bands, **red** and **near infrared**, from three summers:
+
+```{r}
+#| results: hide
+#| code-fold: true
+#| code-summary: "Show the download code"
+dir.create("data", showWarnings = FALSE)
+
+scenes <- c("2019" = "2019/6/S2A_33UVU_20190603_1_L2A",
+            "2020" = "2020/8/S2B_33UVU_20200811_1_L2A",
+            "2021" = "2021/6/S2B_33UVU_20210607_1_L2A")
+
+for (year in names(scenes)) {
+  file <- paste0("data/image_", year, ".tif")
+  if (file.exists(file)) next
+  layers <- lapply(c("B04", "B08"), \(band) {
+    rast(paste0("/vsicurl/https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/33/U/VU/",
+                scenes[year], "/", band, ".tif")) |>
+      crop(ext(414000, 422000, 5802000, 5810000))
+  })
+  writeRaster(rast(layers), file, datatype = "INT2U")
+}
+```
+
+```{r}
+read_image <- function(year) {
+  r <- rast(paste0("data/image_", year, ".tif")) / 10000
+  names(r) <- c("red", "nir")
+  r
+}
+
+t1 <- read_image(2019)
+t2 <- read_image(2020)
+t3 <- read_image(2021)
+```
+
+If we show near infrared in red, and red in green and blue, forests look dark red and bare ground looks bright:
+
+```{r}
+#| fig-asp: 0.36
+#| classes: preview-image
+#| fig-alt: "Three false colour images. In 2019 there is only forest and two clouds. In 2020 a bright cleared area appears next to the motorway, and in 2021 it has grown to the north and east."
+show_image <- function(r, title) {
+  r[[c("nir", "red", "red")]] |>
+    clamp(0, 0.45) |>
+    plotRGB(scale = 0.45, main = title, mar = c(0.5, 0.5, 2, 0.5))
+}
+
+par(mfrow = c(1, 3))
+show_image(t1, "June 2019")
+show_image(t2, "August 2020")
+show_image(t3, "June 2021")
+```
+
+You can see the first clearing in 2020 and the second one in 2021. But you can also see a problem: in 2019 there are **clouds**, one of them directly next to the later factory. Usually you would look for a better image. We keep this one, because clouds are exactly the kind of trouble that you will have in real life.
+
+## Change as an arrow
+
+Imagine a map on which every pixel has a position: to the right means more red light, upwards means more near infrared. A forest is in the upper left corner, because it is dark in red and bright in near infrared.
+
+If the pixel changes, it moves to another position. So the change is an **arrow**, and an arrow has two properties:
+
+-   the **length** (or magnitude): *how much* has changed?
+-   the **angle**: *what kind* of change is it?
+
+This is called **change vector analysis**. [`r_cva()`](https://djaneremin.github.io/geohelpers/reference/r_cva.html) takes two images with two bands each, and gives us a map of the length and a map of the angle:
+
+```{r}
+change <- r_cva(t1, t3)
+change
+```
+
+The angle works like a compass, with 0° at the top:
+
+| Angle | Direction | What it could be |
+|:------|:----------|:-----------------|
+| 0° | more near infrared | plants are growing |
+| 45° | **more of both** | it got brighter, for example bare sand |
+| 90° | more red | plants are drying out |
+| 180° | less near infrared | fewer leaves, or a shadow |
+| 225° | **less of both** | it got darker, for example a cloud is gone |
+
+## Is it a change or just noise?
+
+No two images are ever identical, so every pixel has a small arrow. We need a minimum length. [`otsu()`](https://djaneremin.github.io/geohelpers/reference/otsu.html) finds the threshold that separates two groups best. You may remember it from [How Green Is Dresden?](../green-city/index.qmd)
+
+```{r}
+threshold <- otsu(change$magnitude)
+round(threshold, 2)
+```
+
+[`r_harden()`](https://djaneremin.github.io/geohelpers/reference/r_harden.html) uses this threshold to turn the numbers into a mask: every pixel above it gets a 1, and the rest is empty.
+
+```{r}
+#| fig-asp: 0.5
+#| fig-alt: "Left: map of the magnitude of the change. The factory stands out, but the clouds are even stronger. Right: all pixels above the threshold in orange, with both the factory and the clouds."
+strong <- r_harden(change$magnitude, threshold, above = TRUE)
+
+par(mfrow = c(1, 2))
+plot(change$magnitude, col = blues, range = c(0, 0.5), fill_range = TRUE, axes = FALSE,
+     mar = c(1, 1, 2, 4), main = "Length of the arrow")
+plot(strong, col = orange, legend = FALSE, axes = FALSE, mar = c(1, 1, 2, 4),
+     main = "Strong changes, 2019 to 2021")
+```
+
+The factory is there, but so are the clouds and their shadows. If you report this map, you will have cleared a lot of forest that is still standing.
+
+## Which way did it go?
+
+Now the angle becomes useful. [`plot_cva()`](https://djaneremin.github.io/geohelpers/reference/plot_cva.html) draws the end of every arrow in a circle. We take a sample from three places that we know: the factory, the cloud, and its shadow.
+
+```{r}
+#| fig-width: 5.5
+#| fig-asp: 1
+#| fig-alt: "Polar plot of the changes. The factory points to the upper right, the cloud to the lower left and the shadow straight up."
+places <- list(
+  factory = ext(417500, 418300, 5805100, 5805900),
+  cloud   = ext(417500, 418000, 5806500, 5807000),
+  shadow  = ext(417100, 417350, 5807900, 5808400)
+)
+
+set.seed(1)
+arrows <-
+  map(places, \(p) as.data.frame(crop(change, p)) |> slice_sample(n = 250)) |>
+  list_rbind(names_to = "place")
+
+plot_cva(arrows, colour = "place") +
+  scale_color_manual(values = c(cloud = "#7a7a7a", factory = orange, shadow = blue)) +
+  labs(color = NULL, shape = NULL)
+```
+
+Three different things, three different directions:
+
+-   Where the **cloud** was, it is now darker in both bands. The arrow points to the lower left.
+-   Where the **shadow** was, the forest is back in the sunlight. The arrow points up.
+-   At the **factory**, the dark forest was replaced by bright sand and roofs. The arrow points to the upper right.
+
+The last one is interesting. In textbooks, a clearing is usually between 90° and 180°: more red and *less* near infrared, because the leaves are gone. That would be right if there was dark soil below. But Brandenburg is famous for its sand, and it is so bright that even the near infrared goes *up*. **Look at your own data before you trust a rule.**
+
+So we keep only the strong arrows that point to the upper right. Then we clean up: [`r_mask_patches()`](https://djaneremin.github.io/geohelpers/reference/r_mask.html) removes the small patches, and [`r_mask_fill()`](https://djaneremin.github.io/geohelpers/reference/r_mask.html) closes the small holes:
+
+```{r}
+brighter <-
+  change$magnitude > threshold & change$angle > 15 & change$angle < 90
+
+cleared <-
+  ifel(brighter, 1, NA) |>
+  r_mask_patches(patch_size = 200) |>    # at least 2 hectares
+  r_mask_fill(hole_size = 200)
+```
+
+```{r}
+#| fig-width: 5
+#| fig-asp: 1
+#| fig-alt: "Map of the cleaned result: one large orange area at the factory and only a few small ones elsewhere. The clouds are gone."
+plot(cleared, col = orange, legend = FALSE, axes = FALSE, mar = c(1, 1, 2, 1),
+     main = "Strong and brighter")
+```
+
+The clouds are gone, without any cloud mask. But what is the thin line in the north? That is the **motorway**. In 2019 it was in the shadow of the cloud, and a grey road that comes back into the sunlight gets brighter in both bands, exactly like sand. The direction is a very good hint, but it is not a proof.
+
+How large is the site? [`r_vectorize()`](https://djaneremin.github.io/geohelpers/reference/r_vectorize.html) draws one polygon around each connected area, and then we can measure it:
+
+```{r}
+areas <-
+  r_vectorize(cleared) |>
+  mutate(hectares = as.numeric(st_area(geometry)) / 10000) |>
+  arrange(desc(hectares))
+
+round(areas$hectares[1])
+```
+
+The largest area has **`r round(areas$hectares[1])` hectares**. That is the factory site as it was in June 2021. It could be a bit more, because we cannot know what was below the cloud north of it.
+
+## Why a third image?
+
+With two images, you can never be sure. Is it a real change, or did one of the images have a problem? With three images, we can compare each one with both of the others:
+
+```{r}
+change_map <- function(a, b) {
+  length <- r_cva(a, b)$magnitude
+  r_harden(length, threshold, above = TRUE, other = 0)
+}
+
+reliability <- r_change_reliability(
+  first  = change_map(t1, t2),
+  second = change_map(t2, t3),
+  total  = change_map(t1, t3)
+)
+```
+
+[`r_change_reliability()`](https://djaneremin.github.io/geohelpers/reference/r_change_reliability.html) counts in how many of the three comparisons a pixel has changed: never, once, twice or three times. A forest that is cleared in the first year and stays cleared is found **twice**: in 1–2 and in 1–3. The same goes for one that is cleared in the second year: in 2–3 and 1–3. Something that is found only once is doubtful, and something that is different in all three images never came to rest.
+
+```{r}
+#| fig-width: 6.5
+#| fig-asp: 0.75
+#| fig-alt: "Map with four classes. The factory is mostly reliable change, but the clouds of 2019 are also shown as reliable change."
+plot(reliability, col = c("#eeeeea", "#84b9f3", orange, "#5b2a86"), axes = FALSE,
+     mar = c(1, 1, 1, 11))
+```
+
+And here is the trap: the clouds are "reliable" as well! It is simple counting. The clouds are in the *first* image, and the first image is used in two comparisons, 1–2 and 1–3. So they are found twice, just like the factory.
+
+A cloud in *any* single image will always be found twice. The function cannot know which of the images is the bad one. But you can:
+
+-   changed in 1–2 and 1–3, but not in 2–3: cleared in the first year, **or** a problem in image 1
+-   changed in 2–3 and 1–3, but not in 1–2: cleared in the second year, **or** a problem in image 3
+-   changed in 1–2 and 2–3, but not in 1–3: it came and went, so probably a problem in image 2
+
+Three dates and the angle together solve it. Let's use both to answer the question from the beginning: what was cleared when? At the end, [`r_smooth_modal()`](https://djaneremin.github.io/geohelpers/reference/r_smooth_modal.html) gives each pixel the most frequent class around it, so that single pixels disappear:
+
+```{r}
+#| fig-width: 5.5
+#| fig-asp: 0.85
+#| fig-alt: "Map of the factory site in two colours: the area cleared until August 2020 in blue in the south, and the area cleared until June 2021 in orange to the north and east of it."
+is_brighter <- function(a, b) {
+  v <- r_cva(a, b)
+  v$magnitude > threshold & v$angle > 15 & v$angle < 90
+}
+
+site <- crop(cleared, ext(417200, 419300, 5804800, 5806900))
+year <-
+  ifel(is_brighter(t1, t2), 1, 2) |>
+  crop(site) |>
+  mask(site) |>
+  r_smooth_modal(window = 5)
+
+plot(year, type = "classes", levels = c("until August 2020", "until June 2021"),
+     col = c(blue, orange), axes = FALSE, mar = c(1, 1, 2, 10), main = "When was it cleared?")
+```
+
+The first clearing was in the south-west, the second one went to the north and east. The small orange spots inside the blue area had already been cleared as well, but in 2020 they were not bright enough for our threshold.
+
+## What you should remember
+
+1.  The **length** of the change tells you where to look, but not what happened.
+2.  The **direction** tells you what happened. Clouds, shadows and building sites move in different ways.
+3.  A **third image** protects you from many mistakes, but not from a cloud in the first or the last one.
+
+If you want to see what an index can do for you, have a look at [Finding a Burnt Area from Space](../burn-detection/index.qmd).
+
+## Summary
+
+| Function                 | What it does                                            |
+|:-------------------------|:--------------------------------------------------------|
+| [`r_cva()`](https://djaneremin.github.io/geohelpers/reference/r_cva.html)                | length and angle of the change in two bands             |
+| [`plot_cva()`](https://djaneremin.github.io/geohelpers/reference/plot_cva.html)             | draw the changes in a circle                            |
+| [`otsu()`](https://djaneremin.github.io/geohelpers/reference/otsu.html)                 | find a threshold between change and noise               |
+| [`r_harden()`](https://djaneremin.github.io/geohelpers/reference/r_harden.html)             | turn the length into a map of changes                   |
+| [`r_mask_patches()`](https://djaneremin.github.io/geohelpers/reference/r_mask.html), [`r_mask_fill()`](https://djaneremin.github.io/geohelpers/reference/r_mask.html) | remove small patches and holes               |
+| [`r_vectorize()`](https://djaneremin.github.io/geohelpers/reference/r_vectorize.html)          | turn a raster into polygons                             |
+| [`r_change_reliability()`](https://djaneremin.github.io/geohelpers/reference/r_change_reliability.html) | compare the changes between three dates                 |
+| [`r_smooth_modal()`](https://djaneremin.github.io/geohelpers/reference/r_smooth_modal.html)       | smooth a map with classes                               |
+
+*Data: contains modified Copernicus Sentinel data 2019–2021, from the [Sentinel-2 archive on AWS](https://registry.opendata.aws/sentinel-2-l2a-cogs/).*

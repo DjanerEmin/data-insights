@@ -6,6 +6,7 @@ website:
   description: "Topics and use cases from my work and studies in data analysis and remote sensing."
   navbar:
     right:
+      - geohelpers.qmd
       - about.qmd
 
 format:

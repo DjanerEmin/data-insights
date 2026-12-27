@@ -1,0 +1,228 @@
+---
+title: "Somebody Sent You a KML File. Now What?"
+author: "djani"
+date: "2026-12-27"
+description: "From a file in your inbox to a clean table with elevations: coordinate systems, duplicates and areas of interest, with the peaks of Saxon Switzerland."
+categories: [geohelpers, spatial data, sf]
+---
+
+```{r}
+#| include: false
+knitr::opts_chunk$set(fig.retina = 2, fig.width = 7, fig.asp = 0.6, fig.align = "center")
+```
+
+> *Hi, attached are the peaks in Saxon Switzerland as a KML from Google Earth. Could you quickly check if the elevations are correct? Thanks!*
+
+You know this kind of e-mail. The word "quickly" is always in there. And it *could* be quick, if there were not all the little things: what is in this file? Which coordinate system? Why is one point in there twice?
+
+This post follows such a file from the inbox to the answer.
+
+This post uses [geohelpers](https://djaneremin.github.io/geohelpers/), my R package with helper functions for raster, vector and time series analysis. The code is on [GitHub](https://github.com/DjanerEmin/geohelpers).
+
+```{r}
+library(tidyverse)
+library(sf)
+library(terra)
+library(geohelpers)
+
+ink    <- "#191919"
+blue   <- "#257de0"
+orange <- "#c9540a"
+relief <- colorRampPalette(c("#f7f7f5", "#d9d6cc", "#a8a08c", "#6b6353"))(100)
+```
+
+```{r}
+#| results: hide
+#| code-fold: true
+#| code-summary: "Show how the file and the elevation model were made"
+dir.create("data", showWarnings = FALSE)
+
+if (!file.exists("data/peaks.kml")) {
+  # the peaks and their elevations come from OpenStreetMap
+  query <- '[out:csv(name,ele,::lat,::lon;true;",")][timeout:50];node[natural=peak][name][ele](50.85,13.95,50.97,14.40);out;'
+  download.file(paste0("https://overpass-api.de/api/interpreter?data=", URLencode(query, reserved = TRUE)),
+                "data/peaks.csv", headers = c("User-Agent" = "R script"))
+
+  peaks <-
+    read_csv("data/peaks.csv", col_names = c("Name", "Description", "lat", "lon"), skip = 1,
+             col_types = "cccc") |>
+    st_as_sf(coords = c("lon", "lat"), crs = 4326)
+
+  # somebody clicked twice
+  rbind(peaks, peaks[c(5, 20, 33), ]) |>
+    st_write("data/peaks.kml", quiet = TRUE)
+}
+
+if (!file.exists("data/dem.tif")) {
+  rast(paste0("/vsicurl/https://copernicus-dem-30m.s3.amazonaws.com/",
+              "Copernicus_DSM_COG_10_N50_00_E014_00_DEM/Copernicus_DSM_COG_10_N50_00_E014_00_DEM.tif")) |>
+    crop(ext(14.0, 14.40, 50.85, 51.0), filename = "data/dem.tif")
+}
+```
+
+## Step 1: Open it
+
+KML files can contain several folders, and a KMZ is a KML in a zip archive. [`st_read_kml()`](https://djaneremin.github.io/geohelpers/reference/st_read_kml.html) deals with both and gives us everything in one table:
+
+```{r}
+peaks <-
+  st_read_kml("data/peaks.kml") |>
+  select(name = Name, given = Description) |>
+  mutate(given = parse_number(given))
+
+nrow(peaks)
+```
+
+The elevations were hidden in the description, as text. `parse_number()` turns them into numbers.
+
+## Step 2: Clean it
+
+Points get entered twice all the time, by a double click or by copy and paste. In a table with almost 200 rows you will not see it. [`st_remove_duplicates()`](https://djaneremin.github.io/geohelpers/reference/st_remove_duplicates.html) compares the **positions** and keeps only the first point at each one:
+
+```{r}
+peaks <- st_remove_duplicates(peaks)
+nrow(peaks)
+```
+
+Three points less.
+
+## Step 3: Get out of degrees
+
+KML files are always in longitude and latitude, so in **degrees**. That is good for finding a place on the globe, but bad for measuring. One degree from west to east is 111 km at the equator, about 70 km in Saxony, and nothing at all at the North Pole.
+
+For distances in metres, we need a projected coordinate system. A good choice almost everywhere in the world is **UTM**, which cuts the globe into 60 zones like the pieces of an orange. But which piece are we in? You could look it up on a map, or ask [`utm_zone()`](https://djaneremin.github.io/geohelpers/reference/utm_zone.html). It finds the zone from the coordinates of your data:
+
+```{r}
+utm_zone(peaks)
+utm_zone(peaks, epsg = TRUE)
+```
+
+The second version is the code that `sf` understands, so we can use it right away:
+
+```{r}
+peaks <- st_transform(peaks, utm_zone(peaks, epsg = TRUE))
+```
+
+`utm_zone()` also knows the special cases. Bergen in Norway should be in zone 31, but there the zones were shifted so that the south of the country fits into one:
+
+```{r}
+utm_zone(x = c(13.7, 5.3, -70.7), y = c(51.0, 60.4, -33.4))   # Dresden, Bergen, Santiago
+```
+
+## Step 4: Ask the elevation model
+
+Now we need a second opinion about the elevations. The Copernicus elevation model covers the whole world with pixels of about 30 m.
+
+[`st_crs_equal()`](https://djaneremin.github.io/geohelpers/reference/st_crs_equal.html) tells us if two objects have the same coordinate system, no matter if they are vectors or rasters:
+
+```{r}
+dem <- rast("data/dem.tif")
+names(dem) <- "elevation"
+
+st_crs_equal(peaks, dem)
+```
+
+The two do not have the same coordinate system. Usually, this is the moment where you get either an error or, worse, a wrong result. [`r_extract()`](https://djaneremin.github.io/geohelpers/reference/r_extract.html) transforms the points for you, reads the raster, and puts the attributes right next to the values:
+
+```{r}
+check <-
+  r_extract(dem, peaks) |>
+  drop_na() |>                      # a few peaks are outside of the raster
+  mutate(difference = elevation - given)
+
+check |>
+  slice_max(given, n = 4) |>
+  select(name, given, elevation, difference) |>
+  knitr::kable(digits = 0)
+```
+
+## Step 5: Two kinds of mistakes
+
+```{r}
+#| fig-asp: 0.75
+#| classes: preview-image
+#| fig-alt: "Scatter plot of the given elevation and the elevation model. Most points are close to the diagonal. Falkenstein and Hoher Torstein are 70 to 80 metres below it, two other points are 100 and 180 metres above it."
+too_low  <- slice_min(check, difference, n = 2)
+too_high <- slice_max(check, difference, n = 2)
+odd      <- bind_rows(too_low, too_high)
+
+ggplot(check, aes(given, elevation)) +
+  geom_abline(color = "grey60", linetype = "dashed") +
+  geom_point(color = blue, alpha = 0.6, size = 2) +
+  geom_point(data = odd, color = orange, size = 2.5) +
+  geom_text(data = too_low, aes(label = name), color = ink, size = 3.5, hjust = -0.08, vjust = 1.2) +
+  geom_text(data = too_high, aes(label = name), color = ink, size = 3.5, hjust = 0.2, vjust = -1) +
+  coord_equal(xlim = c(50, 620), ylim = c(150, 620)) +
+  labs(x = "Elevation in the KML (m)", y = "Elevation model (m)") +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank())
+```
+
+Most of the points are close to the line. The median difference is only `r round(median(check$difference), 1)` metres. But four points stand out, and they have two very different reasons.
+
+**Above the line, the file is wrong.** According to the KML, *`r too_high$name[1]`* is `r too_high$given[1]` metres high, but the ground there is already at `r round(too_high$elevation[1])` metres. A peak cannot be lower than the land it stands on. The same is true for the *`r too_high$name[2]`*, with `r too_high$given[2]` instead of about `r round(too_high$elevation[2], -1)` metres. That looks like a typing error. These two we have to report.
+
+**Below the line, the elevation model is wrong.** The **`r too_low$name[1]`** is missing `r abs(round(too_low$difference[1]))` metres! Have you ever seen the Falkenstein? It is a free-standing tower of sandstone, one of the most famous climbing rocks in the region, with vertical walls and a narrow top. A pixel of 30 × 30 m contains a bit of the rock and a lot of air and forest around it. The model shows something like the average.
+
+It has a problem with needles, but none with flat table mountains.
+
+If we had only looked at the *size* of the differences, we would have reported the Falkenstein as a mistake as well. The **direction** tells us who is right.
+
+## Step 6: Only one area, please
+
+The answer comes back within minutes:
+
+> *Great, thanks! We actually only need the ones around the Falkenstein. 1.5 km in each direction. As a GeoPackage?*
+
+[`st_square()`](https://djaneremin.github.io/geohelpers/reference/st_square.html) makes a square around a point (or around the centre of several points):
+
+```{r}
+falkenstein <- filter(peaks, name == "Falkenstein")
+area <- st_square(falkenstein, radius = 1500)
+```
+
+Now we save all peaks and read back only the ones in the square. [`st_read_clip()`](https://djaneremin.github.io/geohelpers/reference/st_read_clip.html) does the reading, the repairing of broken geometries and the clipping in one step:
+
+```{r}
+#| results: hide
+st_write(peaks, "data/peaks.gpkg", delete_dsn = TRUE, quiet = TRUE)
+selection <- st_read_clip("data/peaks.gpkg", aoi = area)
+```
+
+The same square also works for the raster. [`r_crop()`](https://djaneremin.github.io/geohelpers/reference/r_crop.html) transforms the area and can add a buffer, here of 300 metres:
+
+```{r}
+#| fig-width: 6
+#| fig-asp: 0.8
+#| fig-alt: "Relief map around the Falkenstein with the selected peaks as orange dots inside a blue square."
+dem_utm <- project(dem, "EPSG:32633", res = 30, method = "bilinear")
+detail  <- r_crop(dem_utm, area, buffer = 300)
+
+plot(detail, col = relief, axes = FALSE, main = "Peaks around the Falkenstein", plg = list(title = "m"))
+plot(area, add = TRUE, border = blue, lwd = 2)
+plot(st_geometry(selection), add = TRUE, pch = 21, bg = orange, col = "white", cex = 1.4)
+```
+
+`r nrow(selection)` peaks, ready to send:
+
+```{r}
+#| results: hide
+st_write(selection, "data/peaks_falkenstein.gpkg", delete_dsn = TRUE, quiet = TRUE)
+```
+
+It was not *that* quick. But next time it will be, because now it is a script.
+
+## Summary
+
+| Function                 | What it does                                             |
+|:-------------------------|:---------------------------------------------------------|
+| [`st_read_kml()`](https://djaneremin.github.io/geohelpers/reference/st_read_kml.html)          | read all layers of a KML or KMZ file                     |
+| [`st_remove_duplicates()`](https://djaneremin.github.io/geohelpers/reference/st_remove_duplicates.html) | keep only one feature at each position                   |
+| [`utm_zone()`](https://djaneremin.github.io/geohelpers/reference/utm_zone.html)             | find the right UTM zone or its EPSG code                 |
+| [`st_crs_equal()`](https://djaneremin.github.io/geohelpers/reference/st_crs_equal.html)         | check if two layers have the same coordinate system      |
+| [`r_extract()`](https://djaneremin.github.io/geohelpers/reference/r_extract.html)            | read raster values, together with the attributes         |
+| [`st_square()`](https://djaneremin.github.io/geohelpers/reference/st_square.html)            | make a square area around one or more features           |
+| [`st_read_clip()`](https://djaneremin.github.io/geohelpers/reference/st_read_clip.html)         | read a file, repair it and clip it to an area            |
+| [`r_crop()`](https://djaneremin.github.io/geohelpers/reference/r_crop.html)               | crop a raster to an area, with an optional buffer        |
+
+*Data: peaks © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors; Copernicus DEM GLO-30 (© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA). The e-mails are made up.*

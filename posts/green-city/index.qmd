@@ -1,0 +1,266 @@
+---
+title: "How Green Is Dresden?"
+author: "djani"
+date: "2026-12-27"
+description: "From a satellite image to a map of the urban green in five steps: index, threshold, mask, clean-up and polygons."
+categories: [geohelpers, spatial data, terra, remote sensing]
+---
+
+```{r}
+#| include: false
+knitr::opts_chunk$set(fig.retina = 2, fig.width = 7, fig.asp = 0.7, fig.align = "center")
+```
+
+Dresden likes to call itself one of the greenest cities in Europe. There is a large forest inside the city limits, wide meadows along the Elbe, and the Großer Garten in the middle. But every city says something like that. Can we measure it? And which district is the greenest?
+
+All we need is one satellite image and five steps. The recipe works for any city, and also for lakes, snow or burnt areas.
+
+```{r}
+library(tidyverse)
+library(sf)
+library(terra)
+library(geohelpers)
+
+# one look for all maps
+ink    <- "#191919"
+blue   <- "#257de0"
+orange <- "#c9540a"
+green  <- "#2f8f4e"
+greens <- colorRampPalette(c("#f7f7f5", "#cfe5d0", "#7dbb86", "#2f8f4e", "#14532d"))(100)
+```
+
+This post uses [geohelpers](https://djaneremin.github.io/geohelpers/), my R package with helper functions for raster, vector and time series analysis. The code is on [GitHub](https://github.com/DjanerEmin/geohelpers).
+
+## The data
+
+We use a Sentinel-2 image from 13 June 2025, a day without a single cloud, and the city districts from OpenStreetMap:
+
+```{r}
+#| results: hide
+#| code-fold: true
+#| code-summary: "Show the download code"
+dir.create("data", showWarnings = FALSE)
+
+if (!file.exists("data/dresden.tif")) {
+  bands <- c(blue = "B02", green = "B03", red = "B04", nir = "B08")
+  layers <- lapply(bands, \(band) {
+    rast(paste0("/vsicurl/https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/",
+                "33/U/VS/2025/6/S2A_33UVS_20250613_0_L2A/", band, ".tif")) |>
+      crop(ext(400000, 428000, 5647000, 5670000)) |>
+      aggregate(2)       # from 10 m to 20 m, to make the calculations faster
+  })
+  image <- rast(layers)
+  names(image) <- names(bands)
+  writeRaster(image, "data/dresden.tif", datatype = "INT2U")
+}
+
+if (!file.exists("data/districts.osm")) {
+  query <- '[out:xml][timeout:80];area[name="Dresden"][admin_level=6]->.a;rel(area.a)[boundary=administrative][admin_level=9];(._;>;);out;'
+  download.file(paste0("https://overpass-api.de/api/interpreter?data=", URLencode(query, reserved = TRUE)),
+                "data/districts.osm", headers = c("User-Agent" = "R script"))
+}
+```
+
+To cut out the city, we use [`r_crop()`](https://djaneremin.github.io/geohelpers/reference/r_crop.html). It works like `crop()` from terra, but it brings the area into the coordinate system of the image first. With `mask = TRUE`, everything outside of the city becomes empty:
+
+```{r}
+districts <-
+  read_sf("data/districts.osm", layer = "multipolygons") |>
+  select(name) |>
+  st_make_valid() |>
+  st_transform(32633)
+
+image <-
+  (rast("data/dresden.tif") / 10000) |>    # whole numbers to reflectance
+  r_crop(districts, mask = TRUE)           # cut out the city
+```
+
+## Step 1: Make plants visible
+
+Plants have a secret. To our eyes they are green, but in the **near infrared**, which we cannot see, they are extremely bright. At the same time they are dark in red light, because they need it for photosynthesis. No street and no roof does this.
+
+The **NDVI** uses this difference. It is close to 1 for dense vegetation, and near 0 for concrete:
+
+```{r}
+ndvi <- r_vi(image, "NDVI")
+```
+
+[`r_vi()`](https://djaneremin.github.io/geohelpers/reference/r_vi.html) calculates vegetation indices and other spectral indices. It finds the bands by their names, so you do not have to remember which layer is which. It knows more indices than this one. Without arguments, it tells you which:
+
+```{r}
+r_vi()
+```
+
+```{r}
+#| fig-asp: 0.42
+#| fig-alt: "Left: natural colour satellite image of Dresden. Right: the NDVI, dark green in the forest in the north-east and pale in the city centre."
+par(mfrow = c(1, 2))
+plotRGB(clamp(image[[c("red", "green", "blue")]], 0, 0.2), scale = 0.2, mar = c(1, 1, 2, 4),
+        main = "What we see")
+plot(ndvi, col = greens, range = c(0, 1), fill_range = TRUE, axes = FALSE, mar = c(1, 1, 2, 4),
+     main = "NDVI")
+```
+
+## Step 2: Where does "green" begin?
+
+The NDVI is a number between −1 and 1, but we want a yes or a no. So where do we draw the line? At 0.3? At 0.5? You can find many different numbers in the literature, and nobody can tell you which one is right for your image.
+
+Let's have a look at the values first:
+
+```{r}
+#| fig-asp: 0.45
+#| fig-alt: "Histogram of the NDVI with a high hill near 0.85 and a long, flat tail down to 0. A dashed line at 0.57 marks the threshold."
+threshold <- otsu(ndvi)
+
+tibble(ndvi = values(ndvi)[, 1]) |>
+  drop_na() |>
+  ggplot(aes(ndvi)) +
+  geom_histogram(binwidth = 0.02, fill = blue, color = "white", linewidth = 0.2) +
+  geom_vline(xintercept = threshold, color = orange, linewidth = 0.9, linetype = "dashed") +
+  annotate("text", x = threshold - 0.02, y = Inf, label = paste("Otsu:", round(threshold, 2)),
+           hjust = 1, vjust = 1.8, color = ink) +
+  labs(x = "NDVI", y = "Number of pixels") +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank())
+```
+
+The high hill on the right is dense vegetation. To the left there is a long tail with roofs, streets and water, and everything in between: a pixel of 20 × 20 m in a suburb is a bit of garden *and* a bit of house. We are looking for the best place to separate the two sides. Nobuyuki Otsu had a simple idea for this in 1979: try *all* possible thresholds, and take the one where the two groups are **as different as possible**. That is what [`otsu()`](https://djaneremin.github.io/geohelpers/reference/otsu.html) does. For our image it suggests **`r round(threshold, 2)`**.
+
+The great thing is that the number comes from the data and not from your gut feeling. But the method always gives you a number, even if there is no clear gap between the groups. Ours is such a case, so we should come back to this later.
+
+## Step 3: From numbers to a mask
+
+[`r_harden()`](https://djaneremin.github.io/geohelpers/reference/r_harden.html) applies the threshold. Everything above gets a 1, the rest is empty:
+
+```{r}
+raw <- r_harden(ndvi, threshold, above = TRUE)
+```
+
+## Step 4: Clean up
+
+The raw mask is full of crumbs: single trees, flower beds, and small gaps in the forest. If we are interested in *parks and forests*, they are in the way. [`r_mask_patches()`](https://djaneremin.github.io/geohelpers/reference/r_mask.html) removes all patches that are too small, and [`r_mask_fill()`](https://djaneremin.github.io/geohelpers/reference/r_mask.html) closes small holes. For both, we take half a hectare as the limit. A pixel has 400 m², so this is about 12 pixels:
+
+```{r}
+clean <-
+  raw |>
+  r_mask_patches(patch_size = 12) |>
+  r_mask_fill(hole_size = 12)
+```
+
+```{r}
+#| fig-asp: 0.5
+#| classes: preview-image
+#| fig-alt: "A part of the city centre twice. Left: the raw mask with many single green pixels. Right: the clean mask, where only larger green areas such as the Großer Garten are left."
+centre <- ext(409000, 416000, 5651500, 5658500)
+
+par(mfrow = c(1, 2))
+plot(crop(raw, centre), col = green, legend = FALSE, axes = FALSE, mar = c(1, 1, 2, 1), main = "Raw mask")
+plot(crop(clean, centre), col = green, legend = FALSE, axes = FALSE, mar = c(1, 1, 2, 1), main = "Clean mask")
+```
+
+The large area in the middle is the Großer Garten, and the white band in the north is the Elbe.
+
+Be careful with this step. Cleaning is a decision too: we have just said that a tree in a backyard does not count. For the question "where can I have a picnic?" this is right. For the question "where does the city stay cool in summer?" it is wrong, because there every tree counts.
+
+## Step 5: The answer
+
+A mask is `NA` outside of the green areas. For percentages we need zeros there, but only inside the city:
+
+```{r}
+is_green <- ifel(is.na(ndvi), NA, !is.na(clean)) * 1
+names(is_green) <- "green"
+
+city_green <- 100 * global(is_green, "mean", na.rm = TRUE)[[1]]
+round(city_green)
+```
+
+**`r round(city_green)`% of Dresden is green.** So the city is right to be proud. Now the districts:
+
+```{r}
+#| fig-asp: 0.75
+#| fig-alt: "Bar chart of the green share in the 19 districts of Dresden, from Loschwitz at the top to Altstadt at the bottom."
+districts$green <- 100 * terra::extract(is_green, vect(districts), fun = "mean", na.rm = TRUE)$green
+
+ggplot(districts, aes(green, fct_reorder(name, green))) +
+  geom_col(fill = blue, width = 0.7) +
+  geom_text(aes(label = round(green)), hjust = -0.3, size = 3.3, color = ink) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.08))) +
+  labs(x = "Green area (%)", y = NULL) +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank(), panel.grid.major.y = element_blank())
+```
+
+```{r}
+#| include: false
+greenest <- slice_max(districts, green, n = 1)
+greyest  <- slice_min(districts, green, n = 1)
+```
+
+The winner is **`r greenest$name`** with `r round(greenest$green)`%. That is not a surprise, because the forest *Dresdner Heide* belongs to it. At the other end is `r greyest$name` with `r round(greyest$green)`%, and even there, about every third square metre is green.
+
+### How sure are we?
+
+We wanted to come back to the threshold. What if it were a bit lower or higher?
+
+```{r}
+green_share <- function(threshold) {
+  mask <-
+    r_harden(ndvi, threshold, above = TRUE) |>
+    r_mask_patches(patch_size = 12) |>
+    r_mask_fill(hole_size = 12)
+  100 * global(!is.na(mask) & !is.na(ndvi), "sum")[[1]] / global(ndvi, "notNA")[[1]]
+}
+
+shares <- map_dbl(threshold + c(-0.1, 0, 0.1), green_share)
+round(shares)
+```
+
+Between `r round(shares[3])`% and `r round(shares[1])`%! So please do not write "`r round(city_green)`.0%" anywhere. "Roughly two thirds to three quarters" is a more honest answer. The *order* of the districts is much more reliable than the exact numbers, because the same rule was used for all of them.
+
+### Before you put it in the newspaper
+
+-   **It depends on the day.** In June, the fields around the city are green too. After the harvest, the same districts would look much greyer.
+-   **Green is not the same as public.** The satellite cannot see a fence. Private gardens and golf courses count as well.
+-   **It depends on the border.** Without the forest, Dresden would have a very different number. If you compare cities, check first what belongs to them.
+
+## Bonus: more than yes and no
+
+Sometimes two classes are not enough. [`r_reclassify_threshold()`](https://djaneremin.github.io/geohelpers/reference/r_reclassify_threshold.html) takes several thresholds, and [`r_smooth_modal()`](https://djaneremin.github.io/geohelpers/reference/r_smooth_modal.html) smooths the result by giving each pixel the most common class around it:
+
+```{r}
+#| fig-asp: 0.75
+#| fig-alt: "Map of Dresden in three classes: little vegetation in the centre, some vegetation in the suburbs and dense vegetation in the forest and the surroundings."
+classes <-
+  ndvi |>
+  r_reclassify_threshold(threshold = c(0.35, 0.7), becomes = 1:3) |>
+  r_smooth_modal(window = c(5, 3))
+
+plot(classes, type = "classes", levels = c("little", "some", "dense"),
+     col = c("#d9d6cc", "#7dbb86", "#14532d"), axes = FALSE, mar = c(1, 1, 2, 6), main = "Vegetation")
+```
+
+And if a colleague asks for the parks as polygons, [`r_vectorize()`](https://djaneremin.github.io/geohelpers/reference/r_vectorize.html) draws one polygon around each connected area:
+
+```{r}
+parks <-
+  r_vectorize(clean) |>
+  mutate(hectares = as.numeric(st_area(geometry)) / 10000) |>
+  arrange(desc(hectares))
+
+nrow(parks)
+```
+
+## Summary
+
+| Function                   | What it does                                          |
+|:---------------------------|:------------------------------------------------------|
+| [`r_vi()`](https://djaneremin.github.io/geohelpers/reference/r_vi.html)                   | calculate a vegetation index                          |
+| [`otsu()`](https://djaneremin.github.io/geohelpers/reference/otsu.html)                   | find the best threshold between two groups            |
+| [`r_harden()`](https://djaneremin.github.io/geohelpers/reference/r_harden.html)               | turn numbers into a mask                              |
+| [`r_mask_patches()`](https://djaneremin.github.io/geohelpers/reference/r_mask.html)         | remove small patches                                  |
+| [`r_mask_fill()`](https://djaneremin.github.io/geohelpers/reference/r_mask.html)            | fill small holes                                      |
+| [`r_reclassify_threshold()`](https://djaneremin.github.io/geohelpers/reference/r_reclassify_threshold.html) | make several classes                                  |
+| [`r_smooth_modal()`](https://djaneremin.github.io/geohelpers/reference/r_smooth_modal.html)         | smooth a map with classes                             |
+| [`r_vectorize()`](https://djaneremin.github.io/geohelpers/reference/r_vectorize.html)            | turn a raster into polygons                           |
+
+*Data: contains modified Copernicus Sentinel data 2025, from the [Sentinel-2 archive on AWS](https://registry.opendata.aws/sentinel-2-l2a-cogs/); districts © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. Threshold: Otsu, N. (1979), A threshold selection method from gray-level histograms.*

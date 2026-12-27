@@ -1,0 +1,315 @@
+---
+title: "Where Should the Solar Park Go? Making Decisions with AHP"
+author: "djani"
+date: "2026-12-27"
+description: "Turning a vague question into a map: fuzzy scores, pairwise comparisons and a weighted sum, for a solar park north of Dresden."
+categories: [geohelpers, spatial data, terra, decision making]
+---
+
+```{r}
+#| include: false
+knitr::opts_chunk$set(fig.retina = 2, fig.width = 7, fig.asp = 0.62, fig.align = "center")
+```
+
+Imagine you are sitting in a meeting. The question is where to build a solar park. The engineer says: *close to the power line, everything else is a detail.* The mayor says: *not next to the houses.* The farmer says: *not on my best field.* And somebody at the end of the table says that it should be flat.
+
+All of them are right. But how do you turn four opinions into **one map**?
+
+This is what a **multi-criteria evaluation** does. It has three steps:
+
+1.  give every place a **score** for each criterion,
+2.  decide how much each criterion **counts**, and
+3.  add it all up.
+
+The second step is the difficult one, and it has a beautiful solution called **AHP**. We will try it on a real landscape of 20 × 20 km north of Dresden, between Moritzburg, Radeburg and Großenhain.
+
+```{r}
+library(tidyverse)
+library(sf)
+library(terra)
+library(geohelpers)
+
+# one look for all maps
+ink    <- "#191919"
+blue   <- "#257de0"
+orange <- "#c9540a"
+blues  <- colorRampPalette(c("#ffffff", "#cce3fd", "#84b9f3", "#257de0", "#0e3d7e"))(100)
+```
+
+This post uses [geohelpers](https://djaneremin.github.io/geohelpers/), my R package with helper functions for raster, vector and time series analysis. The code is on [GitHub](https://github.com/DjanerEmin/geohelpers).
+
+## The data
+
+We need elevation, land cover, high-voltage power lines and protected areas. All of it is free:
+
+```{r}
+#| results: hide
+#| code-fold: true
+#| code-summary: "Show the download code"
+dir.create("data", showWarnings = FALSE)
+box <- ext(13.48, 13.82, 51.14, 51.36)
+
+if (!file.exists("data/dem.tif")) {
+  rast(paste0("/vsicurl/https://copernicus-dem-30m.s3.amazonaws.com/",
+              "Copernicus_DSM_COG_10_N51_00_E013_00_DEM/Copernicus_DSM_COG_10_N51_00_E013_00_DEM.tif")) |>
+    crop(box, filename = "data/dem.tif")
+}
+if (!file.exists("data/landcover.tif")) {
+  rast(paste0("/vsicurl/https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/",
+              "ESA_WorldCover_10m_2021_v200_N51E012_Map.tif")) |>
+    crop(box, filename = "data/landcover.tif", datatype = "INT1U")
+}
+
+# OpenStreetMap data comes from the Overpass API
+get_osm <- function(query, file) {
+  if (file.exists(file)) return(invisible())
+  url <- paste0("https://overpass-api.de/api/interpreter?data=", URLencode(query, reserved = TRUE))
+  download.file(url, file, headers = c("User-Agent" = "R script"))
+}
+get_osm("[out:xml][timeout:60];way[power=line](51.10,13.40,51.40,13.90);(._;>;);out;",
+        "data/power.osm")
+get_osm("[out:xml][timeout:60];(wr[leisure=nature_reserve](51.14,13.48,51.36,13.82);
+         wr[boundary=protected_area](51.14,13.48,51.36,13.82););(._;>;);out;",
+        "data/protected.osm")
+```
+
+Every map must have the same grid before we can add them up. So we define one, with cells of 25 × 25 m, and bring everything to it:
+
+```{r}
+grid <- rast(ext(395000, 415000, 5668000, 5688000), res = 25, crs = "EPSG:32633")
+
+landcover <- project(rast("data/landcover.tif"), grid, method = "mode")
+slope <-
+  project(rast("data/dem.tif"), grid, method = "bilinear") |>
+  focal(w = 5, fun = "mean", na.rm = TRUE) |>
+  terrain("slope")
+
+power <-
+  read_sf("data/power.osm", layer = "lines") |>
+  filter(str_detect(other_tags, '"voltage"=>"110000')) |>
+  st_transform(32633)
+
+protected <-
+  read_sf("data/protected.osm", layer = "multipolygons") |>
+  st_make_valid() |>
+  st_transform(32633)
+```
+
+For the power lines and the houses we do not care *what* is in a cell, but *how far* it is away. `distance()` gives us that. Single farms are ignored: [`r_mask_patches()`](https://djaneremin.github.io/geohelpers/reference/r_mask.html) removes small patches from a mask, here all built-up patches with fewer than 20 cells:
+
+```{r}
+to_grid  <- distance(grid, vect(power))
+to_homes <-
+  ifel(landcover == 50, 1, NA) |>
+  r_mask_patches(patch_size = 20) |>
+  distance()
+```
+
+## Step 1: From values to scores
+
+Now we have a slope in degrees, two distances in metres and a land cover class. We cannot add degrees and metres. First, everything has to become a **score between 0 and 1**: 0 is unsuitable, 1 is perfect.
+
+A simple rule would be "less than 500 m to the power line is good". But is 499 m perfect and 501 m useless? Of course not. It gets *gradually* worse. This idea is called **fuzzy membership**. [`fuzzy_membership()`](https://djaneremin.github.io/geohelpers/reference/fuzzy_membership.html) turns any value into a score between 0 and 1, and has four shapes for it:
+
+```{r}
+#| fig-asp: 0.3
+#| fig-alt: "Four small line charts with the shapes linear, normal, trapezoid and triangular, each with scores between 0 and 1."
+x <- seq(0, 10, by = 0.1)
+
+bind_rows(
+  linear     = tibble(x, score = fuzzy_membership(x, "linear",     c(3, 8))),
+  triangular = tibble(x, score = fuzzy_membership(x, "triangular", c(2, 5, 8))),
+  trapezoid  = tibble(x, score = fuzzy_membership(x, "trapezoid",  c(1, 3, 6, 9))),
+  normal     = tibble(x, score = fuzzy_membership(x, "normal",     c(5, 1.5))),
+  .id = "shape"
+) |>
+  ggplot(aes(x, score)) +
+  geom_line(color = blue, linewidth = 0.9) +
+  facet_wrap(~shape, nrow = 1) +
+  scale_x_continuous(breaks = c(0, 5, 10)) +
+  scale_y_continuous(breaks = c(0, 0.5, 1)) +
+  theme_minimal(base_size = 12) +
+  theme(panel.grid.minor = element_blank())
+```
+
+For our four criteria:
+
+| Criterion | Perfect | Useless |
+|:----------|:--------|:--------|
+| **grid**: distance to a 110 kV line | up to 500 m | from 4 km |
+| **slope** | up to 2° | from 8° |
+| **homes**: distance to settlements | from 600 m | up to 100 m |
+| **land**: what is there now | grassland, bare ground | forest, buildings, water |
+
+```{r}
+#| fig-asp: 0.72
+#| fig-alt: "Four maps with scores from 0 in white to 1 in dark blue. The grid score follows the power lines, slope is high almost everywhere, homes is low around the villages, and land is low in the forests."
+factors <- c(
+  fuzzy_membership(to_grid,  "linear",    breaks = c(500, 4000)),
+  fuzzy_membership(slope,    "linear",    breaks = c(2, 8)),
+  fuzzy_membership(to_homes, "trapezoid", breaks = c(100, 600, Inf, Inf)),
+  classify(landcover, cbind(c(10, 30, 40, 50, 60, 80, 90),
+                            c( 0,  1, 0.6, 0, 1,  0,  0)))
+)
+names(factors) <- c("grid", "slope", "homes", "land")
+
+plot(factors, col = blues, axes = FALSE, mar = c(1, 1, 2, 4), type = "continuous")
+```
+
+Fields get 0.6 and not 1, because the farmer has a point. Notice how many of these numbers are **decisions**, not measurements. That is fine, as long as you write them down, so that others can disagree with them.
+
+(The thin lines in the slope map are edges of forests. The elevation model sees the tops of the trees, so a forest edge looks like a cliff.)
+
+## Step 2: How much does each criterion count?
+
+If you ask four people for weights that sum up to 100%, you will get four shrugs. Nobody knows if the slope counts 12% or 17%.
+
+But people are good at **comparing two things**. *Is the power line more important than the slope? A little or a lot?* In the 1970s, the mathematician Thomas Saaty built a method on this: the **Analytic Hierarchy Process**, or AHP. You only compare pairs, on a scale from 1 (equally important) to 9 (extremely more important).
+
+Let's say the meeting ends like this:
+
+-   The power line is clearly more important than the slope: **3**
+-   It is a bit more important than the homes and the land: **2**
+-   Homes and land are a bit more important than the slope: **2**
+-   Homes and land are equal: **1**
+
+This goes into a matrix. The row is compared with the column, so the second number in the first row says "grid is 3 times as important as slope". The other half is the mirror image: if A is 3 times B, then B must be 1/3 of A. [`ahp_weights()`](https://djaneremin.github.io/geohelpers/reference/ahp_weights.html) turns this matrix into weights that add up to 1:
+
+```{r}
+comparison <- matrix(
+  c(1,   3,   2,   2,
+    1/3, 1,   1/2, 1/2,
+    1/2, 2,   1,   1,
+    1/2, 2,   1,   1),
+  nrow = 4, byrow = TRUE,
+  dimnames = list(names(factors), names(factors))
+)
+
+ahp <- ahp_weights(comparison)
+round(100 * ahp$weights)
+```
+
+Six simple comparisons, and we have the weights: the power line counts `r round(100 * ahp$weights[["grid"]])`%, the slope only `r round(100 * ahp$weights[["slope"]])`%. (Behind the scenes, the weights are the main eigenvector of the matrix.)
+
+### Are we contradicting ourselves?
+
+Here comes the best part. AHP also tells you if your comparisons make sense. If you prefer coffee to tea, and tea to juice, then you should prefer coffee to juice. The **consistency ratio** measures how far you are from that. As a rule of thumb, it should be below 0.1:
+
+```{r}
+round(ahp$consistency, 3)
+```
+
+Very good. And what does a contradiction look like? Let's say that the grid beats the slope, the slope beats the land, and the land beats the grid:
+
+```{r}
+confused <- matrix(
+  c(1,   3,   1/3,
+    1/3, 1,   3,
+    3,   1/3, 1),
+  nrow = 3, byrow = TRUE,
+  dimnames = rep(list(c("grid", "slope", "land")), 2)
+)
+
+ahp_weights(confused)
+```
+
+The weights look perfectly reasonable: one third each! Only the consistency ratio of `r round(ahp_weights(confused)$consistency, 2)` shows that this meeting should continue after a coffee break. That is why you should never report the weights without it.
+
+## Step 3: Add it up
+
+Now it is just a weighted sum. [`r_weighted_sum()`](https://djaneremin.github.io/geohelpers/reference/r_weighted_sum.html) multiplies each layer by its weight and adds them up. It matches the weights to the layers by name, so you cannot mix them up:
+
+```{r}
+score <- r_weighted_sum(factors, ahp$weights)
+```
+
+There is one trap. In a sum, **a good score can make up for a bad one**. A lake next to a power line gets full points for the grid and the slope, and could end up as a decent site. But some things are not a question of points. They are simply not allowed. These places we have to cut out:
+
+```{r}
+score <-
+  score |>
+  mask(landcover %in% c(30, 40, 60), maskvalues = FALSE) |>   # only open land
+  mask(vect(protected), inverse = TRUE)                       # no protected areas
+```
+
+```{r}
+#| fig-width: 6
+#| fig-asp: 0.9
+#| classes: preview-image
+#| fig-alt: "Suitability map in shades of blue with the power lines in orange. The best areas follow the power lines in the west and the centre. Forests, settlements and protected areas are white."
+plot(score, col = blues, range = c(0, 1), axes = FALSE, main = "Suitability for a solar park")
+lines(vect(power), col = orange, lwd = 2)
+```
+
+## Step 4: From a map to a shortlist
+
+A single good cell of 25 × 25 m does not help anybody. We are looking for connected areas with at least 10 hectares, which is 160 cells. [`r_harden()`](https://djaneremin.github.io/geohelpers/reference/r_harden.html) keeps only the cells above a threshold, `r_mask_patches()` removes the small patches, and [`r_vectorize()`](https://djaneremin.github.io/geohelpers/reference/r_vectorize.html) turns the rest into polygons:
+
+```{r}
+sites <-
+  score |>
+  r_harden(threshold = 0.9, above = TRUE) |>            # keep scores above 0.9
+  r_mask_patches(patch_size = 160, directions = 4) |>   # remove small patches
+  r_vectorize()                                         # turn into polygons
+
+sites <-
+  sites |>
+  mutate(hectares = as.numeric(st_area(geometry)) / 10000,
+         score    = terra::extract(!!score, vect(geometry), fun = "mean", na.rm = TRUE, ID = FALSE)[[1]]) |>
+  arrange(desc(hectares))
+
+sites |>
+  st_drop_geometry() |>
+  select(hectares, score) |>
+  head(5) |>
+  knitr::kable(digits = c(0, 2), row.names = FALSE)
+```
+
+From 400 km² to **`r nrow(sites)` places** worth a visit.
+
+## Step 5: Do the weights matter at all?
+
+Before you defend this list in the next meeting, try to break it. What if somebody does not accept the weights? Let's calculate the map again for three other opinions, and look at how many of our best cells (the top 5% of the land) are still among the best:
+
+```{r}
+opinions <- list(
+  "All equal"    = c(grid = 0.25, slope = 0.25, homes = 0.25, land = 0.25),
+  "The engineer" = c(grid = 0.70, slope = 0.10, homes = 0.10, land = 0.10),
+  "The mayor"    = c(grid = 0.10, slope = 0.10, homes = 0.70, land = 0.10)
+)
+
+best <- function(r) r >= quantile(values(r), 0.95, na.rm = TRUE)
+ours <- best(score)
+
+still_best <- map(opinions, \(w) best(mask(r_weighted_sum(factors, w), score)) & ours)
+
+agreement <- map_dbl(still_best, \(r) {
+  100 * global(r, "sum", na.rm = TRUE)[[1]] / global(ours, "sum", na.rm = TRUE)[[1]]
+})
+round(agreement)
+```
+
+```{r}
+#| include: false
+all_agree <- global(Reduce(`&`, still_best), "sum", na.rm = TRUE)[[1]] /
+  global(ours, "sum", na.rm = TRUE)[[1]] * 100
+```
+
+`r round(all_agree)`% of our best cells are among the best **in every version**. These are the safe candidates. The others depend on the opinions in the room, and that is good to know *before* somebody asks.
+
+## What this map is not
+
+It does not find the best place. It shows the consequences of our decisions. We left out a lot: who owns the land, how good the soil is, whether the power line has free capacity, and what the law says. An expert would also use other thresholds. But now everybody argues about numbers in a table, and no longer about feelings. That is already a much better meeting.
+
+## Summary
+
+| Function               | What it does                                            |
+|:-----------------------|:--------------------------------------------------------|
+| [`fuzzy_membership()`](https://djaneremin.github.io/geohelpers/reference/fuzzy_membership.html)   | turn any value into a score from 0 to 1                 |
+| [`ahp_weights()`](https://djaneremin.github.io/geohelpers/reference/ahp_weights.html)        | weights and consistency from pairwise comparisons       |
+| [`r_weighted_sum()`](https://djaneremin.github.io/geohelpers/reference/r_weighted_sum.html)     | add up the scores with their weights                    |
+| [`r_harden()`](https://djaneremin.github.io/geohelpers/reference/r_harden.html)           | keep only the values above (or below) a threshold       |
+| [`r_mask_patches()`](https://djaneremin.github.io/geohelpers/reference/r_mask.html)     | remove small patches                                    |
+| [`r_vectorize()`](https://djaneremin.github.io/geohelpers/reference/r_vectorize.html)        | turn a raster into polygons                             |
+
+*Data: Copernicus DEM GLO-30 (© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA); [ESA WorldCover](https://esa-worldcover.org) 2021 (CC BY 4.0); power lines and protected areas © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors. AHP: Saaty, T. L. (1980), The Analytic Hierarchy Process.*
