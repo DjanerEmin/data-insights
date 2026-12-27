@@ -325,7 +325,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-9"><a href="#cb5-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>(<span class="at">base_size =</span> <span class="dv">12</span>) <span class="sc">+</span></span>
 <span id="cb5-10"><a href="#cb5-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">panel.grid.minor =</span> <span class="fu">element_blank</span>(), <span class="at">legend.position =</span> <span class="st">"top"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
-<div id="fig-places" class="quarto-float quarto-figure quarto-figure-center anchored" data-fig-align="center" alt="NDVI of three forest places from 2018 to 2024. Place A stays above 0.75 all the time. Place B falls from 0.8 to 0.35 in summer 2019. Place C follows about one year later. Both rise to about 0.5 until 2024.">
+<div id="fig-places" class="quarto-float quarto-figure quarto-figure-center anchored" alt="NDVI of three forest places from 2018 to 2024. Place A stays above 0.75 all the time. Place B falls from 0.8 to 0.35 in summer 2019. Place C follows about one year later. Both rise to about 0.5 until 2024." data-fig-align="center">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-places-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <img src="index_files/figure-html/fig-places-1.png" class="img-fluid quarto-figure quarto-figure-center figure-img" alt="NDVI of three forest places from 2018 to 2024. Place A stays above 0.75 all the time. Place B falls from 0.8 to 0.35 in summer 2019. Place C follows about one year later. Both rise to about 0.5 until 2024." width="672">
@@ -363,7 +363,7 @@ Figure&nbsp;1: The history of three places
 <span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>(<span class="at">base_size =</span> <span class="dv">12</span>) <span class="sc">+</span></span>
 <span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">panel.grid.minor =</span> <span class="fu">element_blank</span>(), <span class="at">legend.position =</span> <span class="st">"top"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
-<div id="fig-normal" class="quarto-float quarto-figure quarto-figure-center anchored" data-fig-align="center" alt="NDVI at place B with the expected curve of a normal year. Observed and expected values agree until June 2019, then the observed ones drop far below.">
+<div id="fig-normal" class="quarto-float quarto-figure quarto-figure-center anchored" alt="NDVI at place B with the expected curve of a normal year. Observed and expected values agree until June 2019, then the observed ones drop far below." data-fig-align="center">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-normal-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <img src="index_files/figure-html/fig-normal-1.png" class="img-fluid quarto-figure quarto-figure-center figure-img" alt="NDVI at place B with the expected curve of a normal year. Observed and expected values agree until June 2019, then the observed ones drop far below." width="672">
@@ -393,7 +393,7 @@ Figure&nbsp;2: Place B: what we expected, and what happened
 <span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>       <span class="at">axes =</span> <span class="cn">FALSE</span>, <span class="at">mar =</span> <span class="fu">c</span>(<span class="fl">0.5</span>, <span class="fl">0.5</span>, <span class="dv">2</span>, <span class="dv">4</span>), <span class="at">main =</span> y)</span>
 <span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
-<div id="fig-years" class="quarto-float quarto-figure quarto-figure-center anchored" data-fig-align="center" alt="Four maps of the deviation from the normal NDVI in the summers of 2019, 2020, 2022 and 2024. The red areas grow from 2019 to 2022 and are a bit paler in 2024.">
+<div id="fig-years" class="quarto-float quarto-figure quarto-figure-center anchored" alt="Four maps of the deviation from the normal NDVI in the summers of 2019, 2020, 2022 and 2024. The red areas grow from 2019 to 2022 and are a bit paler in 2024." data-fig-align="center">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-years-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <img src="index_files/figure-html/fig-years-1.png" class="img-fluid quarto-figure quarto-figure-center figure-img" alt="Four maps of the deviation from the normal NDVI in the summers of 2019, 2020, 2022 and 2024. The red areas grow from 2019 to 2022 and are a bit paler in 2024." width="672">
@@ -431,7 +431,7 @@ Figure&nbsp;3: Difference from a normal summer (June to October). Red: less gree
 <span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(<span class="fu">st_geometry</span>(places), <span class="at">add =</span> <span class="cn">TRUE</span>, <span class="at">border =</span> ink, <span class="at">lwd =</span> <span class="dv">2</span>)</span>
 <span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a><span class="fu">text</span>(<span class="fu">st_coordinates</span>(<span class="fu">st_centroid</span>(<span class="fu">st_geometry</span>(places))), <span class="at">labels =</span> places<span class="sc">$</span>place, <span class="at">pos =</span> <span class="dv">4</span>, <span class="at">font =</span> <span class="dv">2</span>, <span class="at">col =</span> ink)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
-<div id="fig-when" class="quarto-float quarto-figure quarto-figure-center anchored" data-fig-align="center" alt="Map of the year in which each pixel was lost, from dark red for 2019 to light blue for 2022 and later. The three places A, B and C are marked.">
+<div id="fig-when" class="quarto-float quarto-figure quarto-figure-center anchored" alt="Map of the year in which each pixel was lost, from dark red for 2019 to light blue for 2022 and later. The three places A, B and C are marked." data-fig-align="center">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-when-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <img src="index_files/figure-html/fig-when-1.png" class="img-fluid quarto-figure quarto-figure-center figure-img" alt="Map of the year in which each pixel was lost, from dark red for 2019 to light blue for 2022 and later. The three places A, B and C are marked." width="624">
