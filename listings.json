@@ -1,7 +1,28 @@
 [
   {
+    "listing": "/geohelpers.html",
+    "items": [
+      "/posts/land-cover-classification/index.html",
+      "/posts/green-city/index.html",
+      "/posts/file-names-as-data/index.html",
+      "/posts/three-date-change/index.html",
+      "/posts/forest-dieback/index.html",
+      "/posts/valley-profiles/index.html",
+      "/posts/kml-to-table/index.html",
+      "/posts/solar-site-ahp/index.html"
+    ]
+  },
+  {
     "listing": "/index.html",
     "items": [
+      "/posts/kml-to-table/index.html",
+      "/posts/land-cover-classification/index.html",
+      "/posts/valley-profiles/index.html",
+      "/posts/three-date-change/index.html",
+      "/posts/file-names-as-data/index.html",
+      "/posts/green-city/index.html",
+      "/posts/forest-dieback/index.html",
+      "/posts/solar-site-ahp/index.html",
       "/posts/sentinel-2-tiles/index.html",
       "/posts/read-grib/index.html",
       "/posts/outlier-detection/index.html",

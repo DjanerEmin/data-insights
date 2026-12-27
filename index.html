@@ -150,6 +150,10 @@ window.Quarto = {
           <div class="collapse navbar-collapse" id="navbarCollapse">
             <ul class="navbar-nav navbar-nav-scroll ms-auto">
   <li class="nav-item">
+    <a class="nav-link" href="./geohelpers.html"> 
+<span class="menu-text">geohelpers</span></a>
+  </li>  
+  <li class="nav-item">
     <a class="nav-link" href="./about.html"> 
 <span class="menu-text">About</span></a>
   </li>  
@@ -183,7 +187,7 @@ window.Quarto = {
 <!-- margin-sidebar -->
     <div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
         
-    <h5 class="quarto-listing-category-title">Categories</h5><div class="quarto-listing-category category-default"><div class="category" data-category="">All <span class="quarto-category-count">(13)</span></div><div class="category" data-category="ZGF0YSUyMHN0cnVjdHVyZXM=">data structures <span class="quarto-category-count">(1)</span></div><div class="category" data-category="ZGF0YSUyMHdyYW5nbGluZw==">data wrangling <span class="quarto-category-count">(1)</span></div><div class="category" data-category="ZWZmZWN0JTIwc2l6ZQ==">effect size <span class="quarto-category-count">(1)</span></div><div class="category" data-category="ZnVuY3Rpb25z">functions <span class="quarto-category-count">(1)</span></div><div class="category" data-category="UiUyMGJhc2ljcw==">R basics <span class="quarto-category-count">(5)</span></div><div class="category" data-category="cmVtb3RlJTIwc2Vuc2luZw==">remote sensing <span class="quarto-category-count">(1)</span></div><div class="category" data-category="c2Y=">sf <span class="quarto-category-count">(1)</span></div><div class="category" data-category="c3BhdGlhbCUyMGRhdGE=">spatial data <span class="quarto-category-count">(5)</span></div><div class="category" data-category="c3RhdGlzdGljcw==">statistics <span class="quarto-category-count">(3)</span></div><div class="category" data-category="c3ludGF4">syntax <span class="quarto-category-count">(2)</span></div><div class="category" data-category="dC10ZXN0">t-test <span class="quarto-category-count">(1)</span></div><div class="category" data-category="dGVycmE=">terra <span class="quarto-category-count">(4)</span></div><div class="category" data-category="dGlkeXZlcnNl">tidyverse <span class="quarto-category-count">(5)</span></div><div class="category" data-category="d2VhdGhlcg==">weather <span class="quarto-category-count">(1)</span></div></div></div>
+    <h5 class="quarto-listing-category-title">Categories</h5><div class="quarto-listing-category category-default"><div class="category" data-category="">All <span class="quarto-category-count">(21)</span></div><div class="category" data-category="ZGF0YSUyMHN0cnVjdHVyZXM=">data structures <span class="quarto-category-count">(1)</span></div><div class="category" data-category="ZGF0YSUyMHdyYW5nbGluZw==">data wrangling <span class="quarto-category-count">(2)</span></div><div class="category" data-category="ZGVjaXNpb24lMjBtYWtpbmc=">decision making <span class="quarto-category-count">(1)</span></div><div class="category" data-category="ZWZmZWN0JTIwc2l6ZQ==">effect size <span class="quarto-category-count">(1)</span></div><div class="category" data-category="ZnVuY3Rpb25z">functions <span class="quarto-category-count">(1)</span></div><div class="category" data-category="Z2VvaGVscGVycw==">geohelpers <span class="quarto-category-count">(8)</span></div><div class="category" data-category="bWFjaGluZSUyMGxlYXJuaW5n">machine learning <span class="quarto-category-count">(1)</span></div><div class="category" data-category="UiUyMGJhc2ljcw==">R basics <span class="quarto-category-count">(5)</span></div><div class="category" data-category="cmVtb3RlJTIwc2Vuc2luZw==">remote sensing <span class="quarto-category-count">(6)</span></div><div class="category" data-category="c2Y=">sf <span class="quarto-category-count">(3)</span></div><div class="category" data-category="c3BhdGlhbCUyMGRhdGE=">spatial data <span class="quarto-category-count">(12)</span></div><div class="category" data-category="c3RhdGlzdGljcw==">statistics <span class="quarto-category-count">(3)</span></div><div class="category" data-category="c3ludGF4">syntax <span class="quarto-category-count">(2)</span></div><div class="category" data-category="dC10ZXN0">t-test <span class="quarto-category-count">(1)</span></div><div class="category" data-category="dGVycmE=">terra <span class="quarto-category-count">(10)</span></div><div class="category" data-category="dGlkeXZlcnNl">tidyverse <span class="quarto-category-count">(5)</span></div><div class="category" data-category="dGltZSUyMHNlcmllcw==">time series <span class="quarto-category-count">(1)</span></div><div class="category" data-category="d2VhdGhlcg==">weather <span class="quarto-category-count">(1)</span></div></div></div>
 <!-- main -->
 <main class="content quarto-banner-title-block column-page-left" id="quarto-document-content" tabindex="-1">
 
@@ -197,7 +201,311 @@ window.Quarto = {
 
 <div class="quarto-listing quarto-listing-container-default" id="listing-listing">
 <div class="list quarto-listing-default">
-<div class="quarto-post image-right" data-index="0" data-categories="c3BhdGlhbCUyMGRhdGElMkNzZiUyQ3RpZHl2ZXJzZQ==" data-listing-date-sort="1798239600000" data-listing-file-modified-sort="1798311537890" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="10" data-listing-word-count-sort="1849">
+<div class="quarto-post image-right" data-index="0" data-categories="Z2VvaGVscGVycyUyQ3NwYXRpYWwlMjBkYXRhJTJDc2Y=" data-listing-date-sort="1798326000000" data-listing-file-modified-sort="1798374702269" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="9" data-listing-word-count-sort="1689">
+<div class="thumbnail"><a href="./posts/kml-to-table/index.html" class="no-external-icon">
+
+<p class="card-img-top"><img loading='lazy' src="posts/kml-to-table/index_files/figure-html/unnamed-chunk-11-1.png" alt="Scatter plot of the given elevation and the elevation model. Most points are close to the diagonal. Falkenstein and Hoher Torstein are 70 to 80 metres below it, two other points are 100 and 180 metres above it."  class="thumbnail-image card-img"/></p>
+
+</a></div>
+<div class="body">
+<h3 class="no-anchor listing-title">
+<a href="./posts/kml-to-table/index.html" class="no-external-icon">Somebody Sent You a KML File. Now What?</a>
+</h3>
+<div class="listing-categories">
+
+<div class="listing-category" onclick="window.quartoListingCategory('Z2VvaGVscGVycw=='); return false;">geohelpers</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('c3BhdGlhbCUyMGRhdGE='); return false;">spatial data</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('c2Y='); return false;">sf</div>
+
+</div>
+<div class="listing-description">
+<a href="./posts/kml-to-table/index.html" class="no-external-icon">
+<p>From a file in your inbox to a clean table with elevations: coordinate systems, duplicates and areas of interest, with the peaks of Saxon Switzerland.</p>
+</a>
+</div>
+</div>
+<div class="metadata">
+<a href="./posts/kml-to-table/index.html" class="no-external-icon">
+<div class="listing-date">
+Dec 27, 2026
+</div>
+<div class="listing-author">
+djani
+</div>
+</a>
+</div>
+</div>
+<div class="quarto-post image-right" data-index="1" data-categories="Z2VvaGVscGVycyUyQ3NwYXRpYWwlMjBkYXRhJTJDdGVycmElMkNyZW1vdGUlMjBzZW5zaW5nJTJDbWFjaGluZSUyMGxlYXJuaW5n" data-listing-date-sort="1798326000000" data-listing-file-modified-sort="1798374702269" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="15" data-listing-word-count-sort="2860">
+<div class="thumbnail"><a href="./posts/land-cover-classification/index.html" class="no-external-icon">
+
+<p class="card-img-top"><img loading='lazy' src="posts/land-cover-classification/index_files/figure-html/fig-maps-1.png" alt="Three maps of a 5 by 5 kilometre section: the old map, the new map with many single pixels, and the smoothed new map."  class="thumbnail-image card-img"/></p>
+
+</a></div>
+<div class="body">
+<h3 class="no-anchor listing-title">
+<a href="./posts/land-cover-classification/index.html" class="no-external-icon">An Old Map Teaches a New One: Land Cover Classification</a>
+</h3>
+<div class="listing-categories">
+
+<div class="listing-category" onclick="window.quartoListingCategory('Z2VvaGVscGVycw=='); return false;">geohelpers</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('c3BhdGlhbCUyMGRhdGE='); return false;">spatial data</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('dGVycmE='); return false;">terra</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('cmVtb3RlJTIwc2Vuc2luZw=='); return false;">remote sensing</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('bWFjaGluZSUyMGxlYXJuaW5n'); return false;">machine learning</div>
+
+</div>
+<div class="listing-description">
+<a href="./posts/land-cover-classification/index.html" class="no-external-icon">
+<p>No field work and no training data? Use an old map as the teacher, classify new Sentinel-2 images with a decision tree, and find out honestly how good the result is.</p>
+</a>
+</div>
+</div>
+<div class="metadata">
+<a href="./posts/land-cover-classification/index.html" class="no-external-icon">
+<div class="listing-date">
+Dec 27, 2026
+</div>
+<div class="listing-author">
+djani
+</div>
+</a>
+</div>
+</div>
+<div class="quarto-post image-right" data-index="2" data-categories="Z2VvaGVscGVycyUyQ3NwYXRpYWwlMjBkYXRhJTJDc2YlMkN0ZXJyYQ==" data-listing-date-sort="1798326000000" data-listing-file-modified-sort="1798374702271" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="9" data-listing-word-count-sort="1794">
+<div class="thumbnail"><a href="./posts/valley-profiles/index.html" class="no-external-icon">
+
+<p class="card-img-top"><img loading='lazy' src="posts/valley-profiles/index_files/figure-html/unnamed-chunk-10-1.png" alt="Four cross sections from the river up to the edge of the valley. Blue dots mark the foot of the slope, orange dots mark the top edge."  class="thumbnail-image card-img"/></p>
+
+</a></div>
+<div class="body">
+<h3 class="no-anchor listing-title">
+<a href="./posts/valley-profiles/index.html" class="no-external-icon">How Deep Is the Elbe Valley? Cutting a Landscape into Slices</a>
+</h3>
+<div class="listing-categories">
+
+<div class="listing-category" onclick="window.quartoListingCategory('Z2VvaGVscGVycw=='); return false;">geohelpers</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('c3BhdGlhbCUyMGRhdGE='); return false;">spatial data</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('c2Y='); return false;">sf</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('dGVycmE='); return false;">terra</div>
+
+</div>
+<div class="listing-description">
+<a href="./posts/valley-profiles/index.html" class="no-external-icon">
+<p>Cross sections along a river with sf and terra: drawing them automatically, reading the elevation and finding the edge of the valley.</p>
+</a>
+</div>
+</div>
+<div class="metadata">
+<a href="./posts/valley-profiles/index.html" class="no-external-icon">
+<div class="listing-date">
+Dec 27, 2026
+</div>
+<div class="listing-author">
+djani
+</div>
+</a>
+</div>
+</div>
+<div class="quarto-post image-right" data-index="3" data-categories="Z2VvaGVscGVycyUyQ3NwYXRpYWwlMjBkYXRhJTJDdGVycmElMkNyZW1vdGUlMjBzZW5zaW5n" data-listing-date-sort="1798326000000" data-listing-file-modified-sort="1798374702271" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="12" data-listing-word-count-sort="2327">
+<div class="thumbnail"><a href="./posts/three-date-change/index.html" class="no-external-icon">
+
+<p class="card-img-top"><img loading='lazy' src="posts/three-date-change/index_files/figure-html/unnamed-chunk-5-1.png" alt="Three false colour images. In 2019 there is only forest and two clouds. In 2020 a bright cleared area appears next to the motorway, and in 2021 it has grown to the north and east."  class="thumbnail-image card-img"/></p>
+
+</a></div>
+<div class="body">
+<h3 class="no-anchor listing-title">
+<a href="./posts/three-date-change/index.html" class="no-external-icon">Watching a Factory Grow: Change Detection with Three Dates</a>
+</h3>
+<div class="listing-categories">
+
+<div class="listing-category" onclick="window.quartoListingCategory('Z2VvaGVscGVycw=='); return false;">geohelpers</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('c3BhdGlhbCUyMGRhdGE='); return false;">spatial data</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('dGVycmE='); return false;">terra</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('cmVtb3RlJTIwc2Vuc2luZw=='); return false;">remote sensing</div>
+
+</div>
+<div class="listing-description">
+<a href="./posts/three-date-change/index.html" class="no-external-icon">
+<p>What changed, how much and in which direction? Change vectors with Sentinel-2 at the Tesla factory near Berlin, and why a third image is worth it.</p>
+</a>
+</div>
+</div>
+<div class="metadata">
+<a href="./posts/three-date-change/index.html" class="no-external-icon">
+<div class="listing-date">
+Dec 27, 2026
+</div>
+<div class="listing-author">
+djani
+</div>
+</a>
+</div>
+</div>
+<div class="quarto-post image-right" data-index="4" data-categories="Z2VvaGVscGVycyUyQ2RhdGElMjB3cmFuZ2xpbmclMkNyZW1vdGUlMjBzZW5zaW5n" data-listing-date-sort="1798326000000" data-listing-file-modified-sort="1798374702265" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="9" data-listing-word-count-sort="1743">
+<div class="thumbnail"><a href="./posts/file-names-as-data/index.html" class="no-external-icon">
+
+<p class="card-img-top"><img loading='lazy' src="posts/file-names-as-data/index_files/figure-html/unnamed-chunk-9-1.png" alt="Calendar of 2025 with one row per month and a dot for every day with an image. Tile T33UVS has more dots than T33UUS, because it is seen from a third orbit."  class="thumbnail-image card-img"/></p>
+
+</a></div>
+<div class="body">
+<h3 class="no-anchor listing-title">
+<a href="./posts/file-names-as-data/index.html" class="no-external-icon">Your File Names Are a Database</a>
+</h3>
+<div class="listing-categories">
+
+<div class="listing-category" onclick="window.quartoListingCategory('Z2VvaGVscGVycw=='); return false;">geohelpers</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('ZGF0YSUyMHdyYW5nbGluZw=='); return false;">data wrangling</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('cmVtb3RlJTIwc2Vuc2luZw=='); return false;">remote sensing</div>
+
+</div>
+<div class="listing-description">
+<a href="./posts/file-names-as-data/index.html" class="no-external-icon">
+<p>Five hundred satellite images and not a single one opened: finding, sorting and naming files in R with the path functions of geohelpers.</p>
+</a>
+</div>
+</div>
+<div class="metadata">
+<a href="./posts/file-names-as-data/index.html" class="no-external-icon">
+<div class="listing-date">
+Dec 27, 2026
+</div>
+<div class="listing-author">
+djani
+</div>
+</a>
+</div>
+</div>
+<div class="quarto-post image-right" data-index="5" data-categories="Z2VvaGVscGVycyUyQ3NwYXRpYWwlMjBkYXRhJTJDdGVycmElMkNyZW1vdGUlMjBzZW5zaW5n" data-listing-date-sort="1798326000000" data-listing-file-modified-sort="1798374702269" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="11" data-listing-word-count-sort="2154">
+<div class="thumbnail"><a href="./posts/green-city/index.html" class="no-external-icon">
+
+<p class="card-img-top"><img loading='lazy' src="posts/green-city/index_files/figure-html/unnamed-chunk-11-1.png" alt="A part of the city centre twice. Left: the raw mask with many single green pixels. Right: the clean mask, where only larger green areas such as the Großer Garten are left."  class="thumbnail-image card-img"/></p>
+
+</a></div>
+<div class="body">
+<h3 class="no-anchor listing-title">
+<a href="./posts/green-city/index.html" class="no-external-icon">How Green Is Dresden?</a>
+</h3>
+<div class="listing-categories">
+
+<div class="listing-category" onclick="window.quartoListingCategory('Z2VvaGVscGVycw=='); return false;">geohelpers</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('c3BhdGlhbCUyMGRhdGE='); return false;">spatial data</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('dGVycmE='); return false;">terra</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('cmVtb3RlJTIwc2Vuc2luZw=='); return false;">remote sensing</div>
+
+</div>
+<div class="listing-description">
+<a href="./posts/green-city/index.html" class="no-external-icon">
+<p>From a satellite image to a map of the urban green in five steps: index, threshold, mask, clean-up and polygons.</p>
+</a>
+</div>
+</div>
+<div class="metadata">
+<a href="./posts/green-city/index.html" class="no-external-icon">
+<div class="listing-date">
+Dec 27, 2026
+</div>
+<div class="listing-author">
+djani
+</div>
+</a>
+</div>
+</div>
+<div class="quarto-post image-right" data-index="6" data-categories="Z2VvaGVscGVycyUyQ3NwYXRpYWwlMjBkYXRhJTJDdGVycmElMkNyZW1vdGUlMjBzZW5zaW5nJTJDdGltZSUyMHNlcmllcw==" data-listing-date-sort="1798326000000" data-listing-file-modified-sort="1798374702265" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="12" data-listing-word-count-sort="2371">
+<div class="thumbnail"><a href="./posts/forest-dieback/index.html" class="no-external-icon">
+
+<p class="card-img-top"><img loading='lazy' src="posts/forest-dieback/index_files/figure-html/fig-years-1.png" alt="Four maps of the deviation from the normal NDVI in the summers of 2019, 2020, 2022 and 2024. The red areas grow from 2019 to 2022 and are a bit paler in 2024."  class="thumbnail-image card-img"/></p>
+
+</a></div>
+<div class="body">
+<h3 class="no-anchor listing-title">
+<a href="./posts/forest-dieback/index.html" class="no-external-icon">When Did the Forest Die? Seven Years of Satellite Images from the Harz</a>
+</h3>
+<div class="listing-categories">
+
+<div class="listing-category" onclick="window.quartoListingCategory('Z2VvaGVscGVycw=='); return false;">geohelpers</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('c3BhdGlhbCUyMGRhdGE='); return false;">spatial data</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('dGVycmE='); return false;">terra</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('cmVtb3RlJTIwc2Vuc2luZw=='); return false;">remote sensing</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('dGltZSUyMHNlcmllcw=='); return false;">time series</div>
+
+</div>
+<div class="listing-description">
+<a href="./posts/forest-dieback/index.html" class="no-external-icon">
+<p>Drought and bark beetles have killed most of the spruce forest in parts of the Harz mountains. With 50 satellite images and a model of a normal year, we find out where and when.</p>
+</a>
+</div>
+</div>
+<div class="metadata">
+<a href="./posts/forest-dieback/index.html" class="no-external-icon">
+<div class="listing-date">
+Dec 27, 2026
+</div>
+<div class="listing-author">
+djani
+</div>
+</a>
+</div>
+</div>
+<div class="quarto-post image-right" data-index="7" data-categories="Z2VvaGVscGVycyUyQ3NwYXRpYWwlMjBkYXRhJTJDdGVycmElMkNkZWNpc2lvbiUyMG1ha2luZw==" data-listing-date-sort="1798326000000" data-listing-file-modified-sort="1798374702270" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="13" data-listing-word-count-sort="2464">
+<div class="thumbnail"><a href="./posts/solar-site-ahp/index.html" class="no-external-icon">
+
+<p class="card-img-top"><img loading='lazy' src="posts/solar-site-ahp/index_files/figure-html/unnamed-chunk-13-1.png" alt="Suitability map in shades of blue with the power lines in orange. The best areas follow the power lines in the west and the centre. Forests, settlements and protected areas are white."  class="thumbnail-image card-img"/></p>
+
+</a></div>
+<div class="body">
+<h3 class="no-anchor listing-title">
+<a href="./posts/solar-site-ahp/index.html" class="no-external-icon">Where Should the Solar Park Go? Making Decisions with AHP</a>
+</h3>
+<div class="listing-categories">
+
+<div class="listing-category" onclick="window.quartoListingCategory('Z2VvaGVscGVycw=='); return false;">geohelpers</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('c3BhdGlhbCUyMGRhdGE='); return false;">spatial data</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('dGVycmE='); return false;">terra</div>
+
+<div class="listing-category" onclick="window.quartoListingCategory('ZGVjaXNpb24lMjBtYWtpbmc='); return false;">decision making</div>
+
+</div>
+<div class="listing-description">
+<a href="./posts/solar-site-ahp/index.html" class="no-external-icon">
+<p>Turning a vague question into a map: fuzzy scores, pairwise comparisons and a weighted sum, for a solar park north of Dresden.</p>
+</a>
+</div>
+</div>
+<div class="metadata">
+<a href="./posts/solar-site-ahp/index.html" class="no-external-icon">
+<div class="listing-date">
+Dec 27, 2026
+</div>
+<div class="listing-author">
+djani
+</div>
+</a>
+</div>
+</div>
+<div class="quarto-post image-right" data-index="8" data-categories="c3BhdGlhbCUyMGRhdGElMkNzZiUyQ3RpZHl2ZXJzZQ==" data-listing-date-sort="1798239600000" data-listing-file-modified-sort="1798374702270" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="10" data-listing-word-count-sort="1849">
 <div class="thumbnail"><a href="./posts/sentinel-2-tiles/index.html" class="no-external-icon">
 
 <p class="card-img-top"><img loading='lazy' src="posts/sentinel-2-tiles/index_files/figure-html/unnamed-chunk-8-1.png" alt="Map of Germany with its state borders, covered by 69 overlapping, labelled Sentinel-2 tiles. Overlapping strips look darker."  class="thumbnail-image card-img"/></p>
@@ -233,7 +541,7 @@ djani
 </a>
 </div>
 </div>
-<div class="quarto-post image-right" data-index="1" data-categories="c3BhdGlhbCUyMGRhdGElMkN0ZXJyYSUyQ3dlYXRoZXI=" data-listing-date-sort="1792969200000" data-listing-file-modified-sort="1798311537889" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="8" data-listing-word-count-sort="1590">
+<div class="quarto-post image-right" data-index="9" data-categories="c3BhdGlhbCUyMGRhdGElMkN0ZXJyYSUyQ3dlYXRoZXI=" data-listing-date-sort="1792969200000" data-listing-file-modified-sort="1798374702270" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="8" data-listing-word-count-sort="1590">
 <div class="thumbnail"><a href="./posts/read-grib/index.html" class="no-external-icon">
 
 <p class="card-img-top"><img loading='lazy' src="posts/read-grib/index_files/figure-html/unnamed-chunk-11-1.png" alt="Map of Central Europe with the predicted rain over five days. The highest values, almost 400 mm, are in Austria, and there is a second maximum at the border between Czechia and Poland. Dresden is at the edge of the rain area."  class="thumbnail-image card-img"/></p>
@@ -269,7 +577,7 @@ djani
 </a>
 </div>
 </div>
-<div class="quarto-post image-right" data-index="2" data-categories="c3BhdGlhbCUyMGRhdGElMkN0ZXJyYSUyQ3RpZHl2ZXJzZSUyQ3N0YXRpc3RpY3M=" data-listing-date-sort="1774908000000" data-listing-file-modified-sort="1798311537889" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="12" data-listing-word-count-sort="2281">
+<div class="quarto-post image-right" data-index="10" data-categories="c3BhdGlhbCUyMGRhdGElMkN0ZXJyYSUyQ3RpZHl2ZXJzZSUyQ3N0YXRpc3RpY3M=" data-listing-date-sort="1774908000000" data-listing-file-modified-sort="1798374702269" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="12" data-listing-word-count-sort="2281">
 <div class="thumbnail"><a href="./posts/outlier-detection/index.html" class="no-external-icon">
 
 <p class="card-img-top"><img loading='lazy' src="posts/outlier-detection/index_files/figure-html/unnamed-chunk-12-1.png" alt="Two maps of the heath. Left: shortwave infrared residuals, with a large area of raised values in the middle where the fire was. Right: the outliers, which are mostly fields at the edges. The burnt area in the middle is almost empty."  class="thumbnail-image card-img"/></p>
@@ -307,7 +615,7 @@ djani
 </a>
 </div>
 </div>
-<div class="quarto-post image-right" data-index="3" data-categories="c3BhdGlhbCUyMGRhdGElMkN0ZXJyYSUyQ3JlbW90ZSUyMHNlbnNpbmc=" data-listing-date-sort="1768518000000" data-listing-file-modified-sort="1798311537886" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="13" data-listing-word-count-sort="2486">
+<div class="quarto-post image-right" data-index="11" data-categories="c3BhdGlhbCUyMGRhdGElMkN0ZXJyYSUyQ3JlbW90ZSUyMHNlbnNpbmc=" data-listing-date-sort="1768518000000" data-listing-file-modified-sort="1798374702265" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="13" data-listing-word-count-sort="2486">
 <div class="thumbnail"><a href="./posts/burn-detection/index.html" class="no-external-icon">
 
 <p class="card-img-top"><img loading='lazy' src="posts/burn-detection/index_files/figure-html/unnamed-chunk-5-1.png" alt="Two false colour satellite images of the Gohrischheide. On 1 July the heath is green and brown. On 12 August a large dark red area covers the middle, with a second one to the west."  class="thumbnail-image card-img"/></p>
@@ -343,7 +651,7 @@ djani
 </a>
 </div>
 </div>
-<div class="quarto-post image-right" data-index="4" data-categories="c3BhdGlhbCUyMGRhdGElMkN0ZXJyYSUyQ3RpZHl2ZXJzZQ==" data-listing-date-sort="1758405600000" data-listing-file-modified-sort="1798311537889" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="10" data-listing-word-count-sort="1861">
+<div class="quarto-post image-right" data-index="12" data-categories="c3BhdGlhbCUyMGRhdGElMkN0ZXJyYSUyQ3RpZHl2ZXJzZQ==" data-listing-date-sort="1758405600000" data-listing-file-modified-sort="1798374702269" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="10" data-listing-word-count-sort="1861">
 <div class="thumbnail"><a href="./posts/population-disaggregation/index.html" class="no-external-icon">
 
 <p class="card-img-top"><img loading='lazy' src="posts/population-disaggregation/index_files/figure-html/unnamed-chunk-15-1.png" alt="The same part of Dhaka twice. Left: population in blocky 100 m cells. Right: the people distributed to 10 m settlement pixels, with roads and open areas left empty."  class="thumbnail-image card-img"/></p>
@@ -379,7 +687,7 @@ djani
 </a>
 </div>
 </div>
-<div class="quarto-post image-right" data-index="5" data-categories="c3RhdGlzdGljcyUyQ2VmZmVjdCUyMHNpemU=" data-listing-date-sort="1749160800000" data-listing-file-modified-sort="1798311537886" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="3" data-listing-word-count-sort="451">
+<div class="quarto-post image-right" data-index="13" data-categories="c3RhdGlzdGljcyUyQ2VmZmVjdCUyMHNpemU=" data-listing-date-sort="1749160800000" data-listing-file-modified-sort="1798374702265" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="3" data-listing-word-count-sort="451">
 <div class="thumbnail"><a href="./posts/effect/index.html" class="no-external-icon" aria-hidden="true" tabindex="-1">
 
 <div class="listing-item-img-placeholder card-img-top" >&nbsp;</div>
@@ -413,7 +721,7 @@ djani
 </a>
 </div>
 </div>
-<div class="quarto-post image-right" data-index="6" data-categories="c3RhdGlzdGljcyUyQ3QtdGVzdA==" data-listing-date-sort="1748383200000" data-listing-file-modified-sort="1798311537890" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="2" data-listing-word-count-sort="249">
+<div class="quarto-post image-right" data-index="14" data-categories="c3RhdGlzdGljcyUyQ3QtdGVzdA==" data-listing-date-sort="1748383200000" data-listing-file-modified-sort="1798374702270" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="2" data-listing-word-count-sort="249">
 <div class="thumbnail"><a href="./posts/t-test/index.html" class="no-external-icon">
 
 <img loading="lazy" src="./posts/t-test/pull.png" class="thumbnail-image">
@@ -447,7 +755,7 @@ djani
 </a>
 </div>
 </div>
-<div class="quarto-post image-right" data-index="7" data-categories="ZGF0YSUyMHdyYW5nbGluZyUyQ3RpZHl2ZXJzZQ==" data-listing-date-sort="1748383200000" data-listing-file-modified-sort="1798311537889" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="3" data-listing-word-count-sort="534">
+<div class="quarto-post image-right" data-index="15" data-categories="ZGF0YSUyMHdyYW5nbGluZyUyQ3RpZHl2ZXJzZQ==" data-listing-date-sort="1748383200000" data-listing-file-modified-sort="1798374702269" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="3" data-listing-word-count-sort="534">
 <div class="thumbnail"><a href="./posts/kaffee/index.html" class="no-external-icon">
 
 <img loading="lazy" src="./posts/kaffee/group_by.png" class="thumbnail-image">
@@ -481,7 +789,7 @@ djani
 </a>
 </div>
 </div>
-<div class="quarto-post image-right" data-index="8" data-categories="UiUyMGJhc2ljcyUyQ2Z1bmN0aW9ucw==" data-listing-date-sort="1748124000000" data-listing-file-modified-sort="1798311537888" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="3" data-listing-word-count-sort="480">
+<div class="quarto-post image-right" data-index="16" data-categories="UiUyMGJhc2ljcyUyQ2Z1bmN0aW9ucw==" data-listing-date-sort="1748124000000" data-listing-file-modified-sort="1798374702267" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="3" data-listing-word-count-sort="480">
 <div class="thumbnail"><a href="./posts/functions/index.html" class="no-external-icon">
 
 <img loading="lazy" src="./posts/functions/meatgrinder2.png" class="thumbnail-image">
@@ -515,7 +823,7 @@ djani
 </a>
 </div>
 </div>
-<div class="quarto-post image-right" data-index="9" data-categories="UiUyMGJhc2ljcyUyQ3RpZHl2ZXJzZQ==" data-listing-date-sort="1748037600000" data-listing-file-modified-sort="1798311537889" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="3" data-listing-word-count-sort="458">
+<div class="quarto-post image-right" data-index="17" data-categories="UiUyMGJhc2ljcyUyQ3RpZHl2ZXJzZQ==" data-listing-date-sort="1748037600000" data-listing-file-modified-sort="1798374702269" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="3" data-listing-word-count-sort="458">
 <div class="thumbnail"><a href="./posts/pipes/index.html" class="no-external-icon" aria-hidden="true" tabindex="-1">
 
 <div class="listing-item-img-placeholder card-img-top" >&nbsp;</div>
@@ -549,7 +857,7 @@ djani
 </a>
 </div>
 </div>
-<div class="quarto-post image-right" data-index="10" data-categories="UiUyMGJhc2ljcyUyQ2RhdGElMjBzdHJ1Y3R1cmVz" data-listing-date-sort="1747951200000" data-listing-file-modified-sort="1798311537890" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="5" data-listing-word-count-sort="1000">
+<div class="quarto-post image-right" data-index="18" data-categories="UiUyMGJhc2ljcyUyQ2RhdGElMjBzdHJ1Y3R1cmVz" data-listing-date-sort="1747951200000" data-listing-file-modified-sort="1798374702271" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="5" data-listing-word-count-sort="1000">
 <div class="thumbnail"><a href="./posts/vectors/index.html" class="no-external-icon">
 
 <img loading="lazy" src="./posts/vectors/subsetting.png" class="thumbnail-image">
@@ -583,7 +891,7 @@ djani
 </a>
 </div>
 </div>
-<div class="quarto-post image-right" data-index="11" data-categories="UiUyMGJhc2ljcyUyQ3N5bnRheA==" data-listing-date-sort="1747864800000" data-listing-file-modified-sort="1798311537886" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="3" data-listing-word-count-sort="542">
+<div class="quarto-post image-right" data-index="19" data-categories="UiUyMGJhc2ljcyUyQ3N5bnRheA==" data-listing-date-sort="1747864800000" data-listing-file-modified-sort="1798374702265" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="3" data-listing-word-count-sort="542">
 <div class="thumbnail"><a href="./posts/base-r-syntax-grammar/index.html" class="no-external-icon" aria-hidden="true" tabindex="-1">
 
 <div class="listing-item-img-placeholder card-img-top" >&nbsp;</div>
@@ -617,7 +925,7 @@ djani
 </a>
 </div>
 </div>
-<div class="quarto-post image-right" data-index="12" data-categories="UiUyMGJhc2ljcyUyQ3N5bnRheA==" data-listing-date-sort="1747692000000" data-listing-file-modified-sort="1798311537889" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="4" data-listing-word-count-sort="720">
+<div class="quarto-post image-right" data-index="20" data-categories="UiUyMGJhc2ljcyUyQ3N5bnRheA==" data-listing-date-sort="1747692000000" data-listing-file-modified-sort="1798374702270" data-listing-date-modified-sort="NaN" data-listing-reading-time-sort="4" data-listing-word-count-sort="720">
 <div class="thumbnail"><a href="./posts/r-as-language/index.html" class="no-external-icon" aria-hidden="true" tabindex="-1">
 
 <div class="listing-item-img-placeholder card-img-top" >&nbsp;</div>
@@ -727,7 +1035,7 @@ djani
     }
       var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
       var mailtoRegex = new RegExp(/^mailto:/);
-        var filterRegex = new RegExp("https:\/\/DjanerEmin\.github\.io\/data-insights\/");
+        var filterRegex = new RegExp('/' + window.location.host + '/');
       var isInternal = (href) => {
           return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
       }
