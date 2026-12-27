@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 <meta name="author" content="djani">
-<meta name="dcterms.date" content="2026-12-27">
+<meta name="dcterms.date" content="2026-08-30">
 <meta name="description" content="No field work and no training data? Use an old map as the teacher, classify new Sentinel-2 images with a decision tree, and find out honestly how good the result is.">
 
 <title>An Old Map Teaches a New One: Land Cover Classification – Data Insights</title>
@@ -182,7 +182,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
       <div>
       <div class="quarto-title-meta-heading">Published</div>
       <div class="quarto-title-meta-contents">
-        <p class="date">December 27, 2026</p>
+        <p class="date">August 30, 2026</p>
       </div>
     </div>
     
@@ -303,7 +303,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="fu">plot</span>(old_map, <span class="at">type =</span> <span class="st">"classes"</span>, <span class="at">levels =</span> classes, <span class="at">col =</span> colors, <span class="at">axes =</span> <span class="cn">FALSE</span>,</span>
 <span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>     <span class="at">mar =</span> <span class="fu">c</span>(<span class="dv">1</span>, <span class="dv">1</span>, <span class="dv">2</span>, <span class="dv">6</span>), <span class="at">main =</span> <span class="st">"Old map, 2020"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
-<div id="fig-start" class="quarto-float quarto-figure quarto-figure-center anchored" data-fig-align="center" alt="Left: false colour satellite image from August 2025. Right: the old land cover map from 2020 with forest, grassland, cropland, built-up areas and water.">
+<div id="fig-start" class="quarto-float quarto-figure quarto-figure-center anchored" alt="Left: false colour satellite image from August 2025. Right: the old land cover map from 2020 with forest, grassland, cropland, built-up areas and water." data-fig-align="center">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-start-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <img src="index_files/figure-html/fig-start-1.png" class="img-fluid quarto-figure quarto-figure-center figure-img" alt="Left: false colour satellite image from August 2025. Right: the old land cover map from 2020 with forest, grassland, cropland, built-up areas and water." width="672">
@@ -439,7 +439,7 @@ Figure&nbsp;1: The new image in false colours (left) and the old map (right)
 <span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a>       <span class="at">axes =</span> <span class="cn">FALSE</span>, <span class="at">legend =</span> <span class="cn">FALSE</span>, <span class="at">mar =</span> <span class="fu">c</span>(<span class="fl">0.5</span>, <span class="fl">0.5</span>, <span class="dv">2</span>, <span class="fl">0.5</span>), <span class="at">main =</span> title)</span>
 <span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>})</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
-<div id="fig-maps" class="quarto-float quarto-figure quarto-figure-center anchored" data-fig-align="center" alt="Three maps of a 5 by 5 kilometre section: the old map, the new map with many single pixels, and the smoothed new map.">
+<div id="fig-maps" class="quarto-float quarto-figure quarto-figure-center anchored" alt="Three maps of a 5 by 5 kilometre section: the old map, the new map with many single pixels, and the smoothed new map." data-fig-align="center">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-maps-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <img src="index_files/figure-html/fig-maps-1.png" class="img-fluid quarto-figure quarto-figure-center figure-img" alt="Three maps of a 5 by 5 kilometre section: the old map, the new map with many single pixels, and the smoothed new map." width="672">
@@ -561,7 +561,7 @@ Figure&nbsp;2: A closer look at 5 × 5 km
 <span id="cb13-16"><a href="#cb13-16" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>(<span class="at">base_size =</span> <span class="dv">12</span>) <span class="sc">+</span></span>
 <span id="cb13-17"><a href="#cb13-17" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">panel.grid.minor =</span> <span class="fu">element_blank</span>(), <span class="at">legend.position =</span> <span class="st">"top"</span>, <span class="at">panel.spacing =</span> <span class="fu">unit</span>(<span class="dv">2</span>, <span class="st">"lines"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
-<div id="fig-accuracy" class="quarto-float quarto-figure quarto-figure-center anchored" data-fig-align="center" alt="Dot plot of the producer's and user's accuracy per class for the old and the smoothed new map. The new map finds more built-up areas but less cropland.">
+<div id="fig-accuracy" class="quarto-float quarto-figure quarto-figure-center anchored" alt="Dot plot of the producer's and user's accuracy per class for the old and the smoothed new map. The new map finds more built-up areas but less cropland." data-fig-align="center">
 <figure class="quarto-float quarto-float-fig figure">
 <div aria-describedby="fig-accuracy-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
 <img src="index_files/figure-html/fig-accuracy-1.png" class="img-fluid quarto-figure quarto-figure-center figure-img" alt="Dot plot of the producer's and user's accuracy per class for the old and the smoothed new map. The new map finds more built-up areas but less cropland." width="672">
