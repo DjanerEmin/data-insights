@@ -1,7 +1,7 @@
 ---
 title: "Somebody Sent You a KML File. Now What?"
 author: "djani"
-date: "2026-12-27"
+date: "2026-02-19"
 description: "From a file in your inbox to a clean table with elevations: coordinate systems, duplicates and areas of interest, with the peaks of Saxon Switzerland."
 categories: [geohelpers, spatial data, sf]
 ---

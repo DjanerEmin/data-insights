@@ -1,7 +1,7 @@
 ---
 title: "How Green Is Dresden?"
 author: "djani"
-date: "2026-12-27"
+date: "2026-04-28"
 description: "From a satellite image to a map of the urban green in five steps: index, threshold, mask, clean-up and polygons."
 categories: [geohelpers, spatial data, terra, remote sensing]
 ---

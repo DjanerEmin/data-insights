@@ -1,7 +1,7 @@
 ---
 title: "Where Should the Solar Park Go? Making Decisions with AHP"
 author: "djani"
-date: "2026-12-27"
+date: "2026-06-23"
 description: "Turning a vague question into a map: fuzzy scores, pairwise comparisons and a weighted sum, for a solar park north of Dresden."
 categories: [geohelpers, spatial data, terra, decision making]
 ---

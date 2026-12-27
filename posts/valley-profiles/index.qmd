@@ -1,7 +1,7 @@
 ---
 title: "How Deep Is the Elbe Valley? Cutting a Landscape into Slices"
 author: "djani"
-date: "2026-12-27"
+date: "2026-05-24"
 description: "Cross sections along a river with sf and terra: drawing them automatically, reading the elevation and finding the edge of the valley."
 categories: [geohelpers, spatial data, sf, terra]
 ---

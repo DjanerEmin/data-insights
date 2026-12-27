@@ -1,7 +1,7 @@
 ---
 title: "Your File Names Are a Database"
 author: "djani"
-date: "2026-12-27"
+date: "2026-11-29"
 description: "Five hundred satellite images and not a single one opened: finding, sorting and naming files in R with the path functions of geohelpers."
 categories: [geohelpers, data wrangling, remote sensing]
 ---

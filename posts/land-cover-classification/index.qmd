@@ -1,7 +1,7 @@
 ---
 title: "An Old Map Teaches a New One: Land Cover Classification"
 author: "djani"
-date: "2026-12-27"
+date: "2026-08-30"
 description: "No field work and no training data? Use an old map as the teacher, classify new Sentinel-2 images with a decision tree, and find out honestly how good the result is."
 categories: [geohelpers, spatial data, terra, remote sensing, machine learning]
 ---

@@ -1,7 +1,7 @@
 ---
 title: "When Did the Forest Die? Seven Years of Satellite Images from the Harz"
 author: "djani"
-date: "2026-12-27"
+date: "2026-09-24"
 description: "Drought and bark beetles have killed most of the spruce forest in parts of the Harz mountains. With 50 satellite images and a model of a normal year, we find out where and when."
 categories: [geohelpers, spatial data, terra, remote sensing, time series]
 ---
